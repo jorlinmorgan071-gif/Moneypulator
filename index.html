@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="MONEYPULATOR — AI quantitative trading research & paper-trading command deck with JARVIS voice assistant.">
+  <title>MONEYPULATOR — Trading Intelligence Command Deck</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2301050a'/><path d='M6 22 12 12 16 18 20 9 26 22' stroke='%2300e5ff' fill='none' stroke-width='2.4' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+  <canvas id="bgParticles" aria-hidden="true"></canvas>
+
+  <!-- ============ BOOT SCREEN ============ -->
+  <div id="bootScreen" role="status" aria-label="Booting MONEYPULATOR">
+    <div class="boot-logo">MONEYPULATOR</div>
+    <div class="boot-sub">ADVANCED TRADING INTELLIGENCE — INITIALIZING</div>
+    <div id="bootLog"></div>
+    <div class="boot-bar"></div>
+  </div>
+
+  <div id="app">
+    <!-- ============ HEADER ============ -->
+    <header>
+      <div class="brand">
+        <h1>MONEYPULATOR</h1>
+        <span class="v">v1.0.0 · PAPER</span>
+      </div>
+      <div class="sys-state">
+        <span class="pill live">FEED LIVE</span>
+        <span class="pill" id="regimeTag">—</span>
+        <span class="pill" id="dayTag">SESSION 0</span>
+      </div>
+    </header>
+
+    <!-- ============ TICKER ============ -->
+    <div class="ticker-wrap"><div class="ticker" id="ticker"></div></div>
+
+    <!-- ============ NAV ============ -->
+    <nav aria-label="Views" style="margin-top:12px">
+      <button class="active" data-view="deck">COMMAND DECK</button>
+      <button data-view="research">RESEARCH CONSOLE</button>
+      <button data-view="risk">RISK CONSOLE</button>
+      <button data-view="jarvis">JARVIS</button>
+      <button data-view="about">SYSTEM</button>
+    </nav>
+
+    <main>
+      <!-- ============ VIEW: COMMAND DECK ============ -->
+      <section class="view active" id="view-deck">
+        <div class="grid" id="topGrid">
+          <div class="panel stat"><div class="lbl">EQUITY</div><div class="val" id="eqVal">$100,000</div><div class="sub">PAPER ACCOUNT</div></div>
+          <div class="panel stat"><div class="lbl">SESSION P&L</div><div class="val" id="pnlVal">$0</div><div class="sub">vs START CAPITAL</div></div>
+          <div class="panel stat"><div class="lbl">CASH</div><div class="val" id="cashVal">$100,000</div><div class="sub">UNENCUMBERED</div></div>
+          <div class="panel stat"><div class="lbl">GROSS EXPOSURE</div><div class="val" id="grossVal">$0</div><div class="sub">OPEN NOTIONAL</div></div>
+          <div class="panel stat"><div class="lbl">DRAWDOWN</div><div class="val" id="ddVal">0%</div><div class="sub">PEAK-TO-TROUGH</div></div>
+          <div class="panel stat"><div class="lbl">POSITIONS</div><div class="val" id="posCount">0</div><div class="sub">OPEN SYMBOLS</div></div>
+        </div>
+
+        <div class="grid deck-cols" style="margin-top:12px" id="deckGrid">
+          <div class="panel">
+            <h2>EQUITY CURVE — WALK-FORWARD</h2>
+            <div class="chart-box"><canvas id="equityChart"></canvas></div>
+          </div>
+          <div class="panel">
+            <h2>PRICES — <span id="ohlc" class="muted">select symbol</span></h2>
+            <select id="symSelect" aria-label="Symbol"></select>
+            <div class="chart-box" style="height:190px; margin-top:8px"><canvas id="priceChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid deck-cols-2" style="margin-top:12px">
+          <div class="panel">
+            <h2>OPEN POSITIONS</h2>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>SYM</th><th>QTY</th><th>AVG</th><th>LAST</th><th>P&L</th></tr></thead>
+                <tbody id="posBody"><tr><td colspan="5" class="muted">Flat — no open positions</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>DECISION LEDGER — SYSTEM LOG</h2>
+            <div id="logBox" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:12px">
+          <h2>SESSION CONTROL</h2>
+          <div class="ctrl-grid">
+            <button class="cta primary" id="nextBtn">▶ NEXT SESSION</button>
+            <label class="tgl"><input type="checkbox" id="autoChk"> AUTO-RUN</label>
+            <button class="cta" id="runLabBtn">RUN VALIDATION LAB</button>
+            <button class="cta warn-btn" id="killSwitchBtn">KILL SWITCH: ARMED</button>
+            <label class="tgl"><input type="checkbox" id="muteChk"> MUTE VOICE</label>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: RESEARCH ============ -->
+      <section class="view" id="view-research">
+        <div class="panel">
+          <h2>ENSEMBLE FORECASTS — NEXT SESSION</h2>
+          <div id="forecastGrid"></div>
+          <p class="muted" style="font-size:.6rem; margin-top:10px">Probabilities are model estimates with uncertainty bands — not guarantees. The ensemble abstains when models disagree or edge is below threshold.</p>
+        </div>
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top:12px">
+          <div class="panel">
+            <h2>VALIDATION LAB — WALK-FORWARD</h2>
+            <div class="metric-row">
+              <div class="metric"><div class="lbl">NET RETURN</div><div class="val" id="mNet">—</div></div>
+              <div class="metric"><div class="lbl">BENCHMARK</div><div class="val" id="mBench">—</div></div>
+              <div class="metric"><div class="lbl">SHARPE</div><div class="val" id="mSharpe">—</div></div>
+              <div class="metric"><div class="lbl">MAX DD</div><div class="val" id="mDD">—</div></div>
+              <div class="metric"><div class="lbl">ORDERS</div><div class="val" id="mTrades">—</div></div>
+              <div class="metric"><div class="lbl">FEES</div><div class="val" id="mFees">—</div></div>
+              <div class="metric"><div class="lbl">BRIER</div><div class="val" id="mBrier">—</div></div>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>CALIBRATION — PREDICTED vs OBSERVED</h2>
+            <div class="chart-box" style="height:200px"><canvas id="calChart"></canvas></div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <h2>PROMOTION GATES</h2>
+          <ul id="gateList"><li class="muted">Run the validation lab to evaluate gates.</li></ul>
+          <div class="verdict fail" id="gateVerdict">AWAITING EVALUATION</div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: RISK ============ -->
+      <section class="view" id="view-risk">
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))">
+          <div class="panel">
+            <h2>RISK GUARDIAN — ACTIVE LIMITS</h2>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>CHECK</th><th>LIMIT</th><th>STATE</th></tr></thead>
+                <tbody id="riskTable">
+                  <tr><td>Per-position cap</td><td>12% equity</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Gross exposure</td><td>80% equity</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Sector concentration</td><td>35% equity</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Daily loss limit</td><td>2% equity</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Drawdown circuit breaker</td><td>12% peak</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Data quality gate</td><td>6 validations</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Ensemble abstention</td><td>auto veto</td><td class="up">ENFORCED</td></tr>
+                  <tr><td>Kill switch</td><td>manual</td><td class="up" id="ksStateRow">ARMED</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted" style="font-size:.6rem; margin-top:10px">The guardian is deterministic and independent: it can veto any model output, and no LLM holds override authority.</p>
+          </div>
+          <div class="panel">
+            <h2>GUARDIAN VETOES — LIVE FEED</h2>
+            <div id="logBox2" style="max-height:260px; overflow-y:auto; font-size:.66rem">
+              <p class="muted">Rejected and abstained decisions appear here as sessions advance.</p>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>EMERGENCY CONTROL</h2>
+            <div class="ctrl-grid">
+              <button class="cta warn-btn" id="killSwitchBtn2">ENGAGE KILL SWITCH</button>
+            </div>
+            <p class="muted" style="font-size:.6rem; margin-top:10px">Halts all order routing instantly. Recovery is manual and logged.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: JARVIS ============ -->
+      <section class="view" id="view-jarvis">
+        <div class="jarvis-panel grid">
+          <div class="panel">
+            <h2>JARVIS — COMMAND INTERFACE</h2>
+            <div id="chatFeed" aria-live="polite"></div>
+            <div class="chat-input-row">
+              <button id="micBtn" title="Voice input" aria-label="Speak to JARVIS">🎙</button>
+              <input id="chatInput" type="text" placeholder='Ask JARVIS — "status", "top forecasts", "risk report"…' autocomplete="off">
+              <button class="cta primary" id="chatSend">SEND</button>
+            </div>
+            <div class="chips">
+              <span class="chip" data-q="status">status</span>
+              <span class="chip" data-q="top forecasts">top forecasts</span>
+              <span class="chip" data-q="risk report">risk report</span>
+              <span class="chip" data-q="performance">performance</span>
+              <span class="chip" data-q="calibration">calibration</span>
+              <span class="chip" data-q="market regime">regime</span>
+              <span class="chip" data-q="any news">news</span>
+              <span class="chip" data-q="help">help</span>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>VOICE INTERFACE</h2>
+            <p style="font-size:.68rem; color:var(--tx2); margin-bottom:10px">
+              JARVIS speaks and listens using the browser's Web Speech engine. Tap the mic and speak a command;
+              replies are grounded in the live engine state — never speculation.
+            </p>
+            <div class="metric-row">
+              <div class="metric"><div class="lbl">INPUT</div><div class="val" id="vStIn">STANDBY</div></div>
+              <div class="metric"><div class="lbl">OUTPUT</div><div class="val" id="vStOut">STANDBY</div></div>
+              <div class="metric"><div class="lbl">AUTHORITY</div><div class="val" style="font-size:.8rem">READ-ONLY</div></div>
+            </div>
+            <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+              <button class="cta" id="stopSpeakBtn">◼ STOP SPEAKING</button>
+              <button class="cta" id="testVoiceBtn">🔊 TEST VOICE</button>
+            </div>
+            <p class="muted" style="font-size:.58rem; margin-top:10px">
+              Chrome / Edge offer full speech recognition; other browsers fall back to synthesis-only. JARVIS cannot place orders — trading flows exclusively through the Risk Guardian.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: ABOUT ============ -->
+      <section class="view" id="view-about">
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))">
+          <div class="panel">
+            <h2>ARCHITECTURE</h2>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>LAYER</th><th>IMPLEMENTATION</th></tr></thead>
+                <tbody>
+                  <tr><td>Market simulation</td><td>Regime-switching synthetic feed, 8 instruments × 504 sessions</td></tr>
+                  <tr><td>Data integrity</td><td>Point-in-time bars, quality gates, event ledger</td></tr>
+                  <tr><td>Features</td><td>13 features: trend, momentum, vol, liquidity, events</td></tr>
+                  <tr><td>Models</td><td>4-model ensemble + EWMA volatility forecaster</td></tr>
+                  <tr><td>Portfolio</td><td>Volatility-scaled sizing, risk-budget per trade</td></tr>
+                  <tr><td>Risk Guardian</td><td>Deterministic 9-check veto engine (independent)</td></tr>
+                  <tr><td>Execution</td><td>Fills with commission, slippage and latency model</td></tr>
+                  <tr><td>Validation</td><td>Walk-forward, net-of-cost metrics, calibration, gates</td></tr>
+                  <tr><td>JARVIS</td><td>Grounded intent engine + Web Speech voice</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>DOCTRINE</h2>
+            <ul style="font-size:.7rem; color:var(--tx2); padding-left:16px; display:flex; flex-direction:column; gap:8px">
+              <li>Evidence before confidence — every signal carries data, time, model version and reason.</li>
+              <li>Forecasts are distributions with uncertainty — never single-point promises.</li>
+              <li>No look-ahead: only information tradable at the decision timestamp.</li>
+              <li>No strategy is promoted on one good backtest.</li>
+              <li>Risk controls are deterministic, independent, and veto everything.</li>
+              <li>The system must be allowed to say: <b style="color:var(--am)">no trade.</b></li>
+            </ul>
+            <p class="muted" style="font-size:.6rem; margin-top:10px">Paper trading only. This platform is a research instrument, not financial advice, and offers no guarantee of profitability.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>MONEYPULATOR — research & paper-trading intelligence</span>
+      <span>·</span><span>synthetic data · no live-money access</span>
+      <span>·</span><span>MIT license</span>
+    </footer>
+  </div>
+
+  <script src="libs/chart.umd.js"></script>
+  <script src="libs/anime.min.js"></script>
+  <script src="libs/howler.min.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/quant.js"></script>
+  <script src="js/trade.js"></script>
+  <script src="js/lab.js"></script>
+  <script src="js/jarvis.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
