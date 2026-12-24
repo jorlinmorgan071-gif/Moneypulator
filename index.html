@@ -40,6 +40,7 @@
     <nav aria-label="Views" style="margin-top:12px">
       <button class="active" data-view="m1">SCREENSHOT ANALYSIS <span class="nav-sub">M2 · MARKET INTELLIGENCE</span></button>
       <button data-view="m3">DECISION QUALITY <span class="nav-sub">M3 · EVALUATION</span></button>
+      <button data-view="m5">FORWARD &amp; PORTFOLIO <span class="nav-sub">M5 · PAPER</span></button>
       <button data-view="deck">COMMAND DECK <span class="nav-sub">SYNTHETIC</span></button>
       <button data-view="research">RESEARCH CONSOLE</button>
       <button data-view="risk">RISK CONSOLE</button>
@@ -194,6 +195,56 @@
             <li><b>Calibration gates:</b> calibrated percentages are displayed only when out-of-sample Brier beats both the base-rate and the uncalibrated baseline on the untouched test window; otherwise the score stays "uncalibrated evidence score".</li>
             <li><b>Regime labels are point-in-time</b> (ER/ATR from candles before each forecast) and small-sample slices carry explicit warnings instead of claims.</li>
             <li>No live-money execution, no broker credentials, no auto-retraining on deterioration — flags are reported only.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: M5 FORWARD INTELLIGENCE & DEMO PORTFOLIO ============ -->
+      <section class="view" id="view-m5">
+        <div class="panel">
+          <h2>FORWARD OBSERVATIONS — PRE-REGISTERED, APPEND-ONLY (M5)</h2>
+          <div class="m1-muted">Timestamped forecasts recorded BEFORE outcomes exist. Experimental strategies run in parallel — <b>no winner declared</b>. Kept strictly separate from backtests, simulated trades and synthetic tests.</div>
+          <div class="m1-btn-row" style="margin-top:10px">
+            <select id="m5Strategy" class="m1-in" style="max-width:220px" aria-label="Strategy">
+              <option value="m2-engine-v1">m2-engine-v1 (frozen V1)</option>
+              <option value="momentum-v1">momentum-v1 (ROC10)</option>
+              <option value="ma-cross-v1">ma-cross-v1 (SMA20/50)</option>
+              <option value="majority-v1">majority-v1 (baseline)</option>
+            </select>
+            <button class="cta" id="m5ObserveBtn">RECORD OBSERVATION</button>
+            <button class="cta" id="m5EvalBtn">EVALUATE DUE</button>
+            <button class="cta" id="m5FwdRefresh">REFRESH</button>
+          </div>
+          <div id="m5FwdBody" style="margin-top:10px"></div>
+        </div>
+
+        <div class="panel" style="margin-top:12px">
+          <h2>DEMO PORTFOLIO — SIMULATED ACCOUNTS (M5)</h2>
+          <div class="m1-muted">$10,000 starting capital per strategy, separate portfolios. Simulated fills at the next candle open after the decision, spread/slippage scenarios assumed (never executable claims). Paper Risk Guardian limits are simulation defaults, not guaranteed loss limits.</div>
+          <div class="m1-btn-row" style="margin-top:10px">
+            <input id="m5AccountId" class="m1-in" style="max-width:150px" type="text" value="manual-demo" aria-label="Account id">
+            <select id="m5Side" class="m1-in" style="max-width:90px" aria-label="Side">
+              <option value="long">LONG</option>
+              <option value="short">SHORT</option>
+            </select>
+            <input id="m5Stop" class="m1-in" style="max-width:110px" type="number" step="0.0001" placeholder="stop" aria-label="Stop">
+            <input id="m5Target" class="m1-in" style="max-width:110px" type="number" step="0.0001" placeholder="target" aria-label="Target">
+            <button class="cta primary" id="m5OrderBtn">SUBMIT SIM ORDER</button>
+            <button class="cta" id="m5FillBtn">PROCESS FILLS</button>
+            <button class="cta" id="m5ResetBtn">RESET ACCOUNT</button>
+          </div>
+          <div id="m5PortBody" style="margin-top:10px"></div>
+        </div>
+
+        <div class="panel" style="margin-top:12px">
+          <h2>M5 HONESTY NOTES</h2>
+          <ul class="m1-notes">
+            <li><b>NO VALIDATED EDGE</b> is the standing M4 verdict — nothing on this tab overrides it; forward evidence collection has just begun.</li>
+            <li><b>Four data classes, never merged:</b> historical backtests (M3/M4 lab), forward observations (above), simulated trades (portfolios), synthetic tests (command deck).</li>
+            <li><b>Simulated execution only</b> — no broker orders, no real money, no credentials anywhere. Fills use the next candle open after the decision, never the decision-time close.</li>
+            <li><b>Costs are assumed scenarios</b> (retail 1.0 pip + 0.5 slippage; pessimistic 2.0 + 1.0) — the keyless feed has no bid/ask; nothing here is an executable-profit claim.</li>
+            <li><b>Guardian vetoes are final</b> — the explanation layer cannot override them; ambiguous stop/target candles resolve conservatively to the stop.</li>
+            <li><b>Calibrated probabilities remain disabled</b> (M3 gate unmet) — direction hits are raw counts, not probabilities.</li>
           </ul>
         </div>
       </section>
@@ -420,6 +471,7 @@
   <script src="js/fx.js"></script>
   <script src="js/m2.js"></script>
   <script src="js/m3.js"></script>
+  <script src="js/m5.js"></script>
   <script src="js/m1.js"></script>
   <script src="js/main.js"></script>
 </body>

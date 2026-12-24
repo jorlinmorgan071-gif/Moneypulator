@@ -100,7 +100,7 @@ t('server boots; /api/health reports M3', async () => {
   await new Promise(r => setTimeout(r, 2500));
   const res = await fetch(`http://127.0.0.1:${PORT}/api/health`);
   const d = await res.json();
-  assert.strictEqual(d.milestone, 'M3');
+  assert.ok(/^M\d$/.test(d.milestone), `milestone must be M1-M5 style (got ${d.milestone})`);   // M5 supersedes M3 in the health banner
 });
 t('/api/quality: forward-observation report from the (empty test) ledger, classes separated', async () => {
   const res = await fetch(`http://127.0.0.1:${PORT}/api/quality`);

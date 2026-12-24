@@ -41,6 +41,9 @@ const { mismatchGate, buildForecastSpec } = require('./lib/forecast');
 const { buildQualityReport } = require('./lib/quality');
 const { runLab } = require('./lib/validation-lab');
 const { calibrate } = require('./lib/calibrate');
+const forwardEngine = require('./lib/forward-engine');
+const portfolio = require('./lib/portfolio');
+const paperGuardian = require('./lib/paper-guardian');
 
 const PORT = Number(process.env.PORT) || 8824;
 const ROOT = __dirname;
@@ -270,6 +273,207 @@ async function handleLedgerEvaluate(body) {
   return { status: 'ok', evaluated: results.length, results };
 }
 
+// ============================================================ M5: forward engine + demo portfolio
+
+/** Quote freshness for an instrument from the market layer (stale detection, §4). */
+async function quoteFreshness(instrument) {
+  try {
+    const { getMarketData } = require('./lib/market');
+    const m = await getMarketData(instrument, { timeframes: ['1h'] });
+    const rate = m.quote?.price, asOfMs = Date.parse(m.quote?.quoteTime || '');
+    if (!(rate > 0) || !asOfMs) return { ok: false, error: 'no quote' };
+    const ageMinutes = (Date.now() - asOfMs) / 60e3;
+    return { ok: true, price: rate, quoteTime: m.quote.quoteTime, ageMinutes: +ageMinutes.toFixed(1), stale: ageMinutes > 120 };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+/**
+ * POST /api/m5/observe — record a forward observation for a strategy (§2).
+ * Strategies: m2-engine-v1 (the M2 engine via a live market snapshot), momentum-v1,
+ * ma-cross-v1, majority-v1 (experimental strategies — no winner declared).
+ * The observation is pre-registered BEFORE any outcome exists and is append-only.
+ */
+async function handleM5Observe(body) {
+  const b = body || {};
+  const strategyId = b.strategyId;
+  const instrument = b.instrument || 'EURUSD';
+  if (!['m2-engine-v1', 'momentum-v1', 'ma-cross-v1', 'majority-v1'].includes(strategyId)) {
+    return { status: 'bad-request', error: 'strategyId must be one of m2-engine-v1 | momentum-v1 | ma-cross-v1 | majority-v1 (experimental strategies; no winner declared)' };
+  }
+  // live market snapshot (point-in-time features from REAL candles — no fabrication)
+  const fresh = await quoteFreshness(instrument);
+  if (!fresh.ok) return { status: 'insufficient-data', error: `no live quote for ${instrument}: ${fresh.error}`, note: 'observation NOT recorded — never fabricated' };
+  try {
+    const { getMarketData } = require('./lib/market');
+    const m = await getMarketData(instrument, { timeframes: ['1h'] });
+    const c = m.timeframes['1h'];
+    if (!c || c.status !== 'ok' || !c.candles?.length) return { status: 'insufficient-data', error: 'no 1h candles from the market layer — observation not recorded' };
+    const candles = c.candles;
+    const last = candles[candles.length - 1];
+    // strategy signals — point-in-time, frozen rules (documented in lib/strategy-lab.js)
+    const { engineScoreAt } = require('./lib/strategy-lab');
+    const e = engineScoreAt(candles, candles.length - 1);
+    let action = 'WAIT', supporting = [], contradictory = [];
+    if (strategyId === 'm2-engine-v1' && e) {
+      action = e.net >= 2 ? 'BUY' : e.net <= -2 ? 'SELL' : 'WAIT';
+      supporting = e.net > 0 ? [`net evidence score ${e.net}`] : [];
+      contradictory = e.net < 0 ? [`net evidence score ${e.net} opposes`] : [];
+    } else if (strategyId === 'momentum-v1' && e) {
+      action = e.roc10 > 0 ? 'BUY' : e.roc10 < 0 ? 'SELL' : 'WAIT';
+      supporting = [`ROC10 ${(e.roc10 * 100).toFixed(2)}%`];
+      contradictory = [];
+    } else if (strategyId === 'ma-cross-v1' && e) {
+      action = e.sma20 > e.sma50 ? 'BUY' : e.sma20 < e.sma50 ? 'SELL' : 'WAIT';
+      supporting = [`SMA20 ${e.sma20?.toFixed(4)} vs SMA50 ${e.sma50?.toFixed(4)}`];
+      contradictory = [];
+    } else if (strategyId === 'majority-v1') {
+      action = 'BUY';   // constant majority-class baseline (calibration up-rate computed on earlier window, but as a forward strategy this is the always-up family — recorded honestly)
+      supporting = ['constant baseline: always up (reference strategy)'];
+    }
+    if (!e && strategyId !== 'majority-v1') action = 'INSUFFICIENT DATA';
+    const rec = forwardEngine.recordObservation({
+      strategyId, strategyVersion: strategyId === 'm2-engine-v1' ? 'v1-frozen' : 'v1-frozen',
+      instrument, instrumentClass: 'fx',
+      provider: c.lineage?.provider || 'yahoo-chart-v8',
+      referencePrice: fresh.price, quoteType: 'last (indicative quote at observation — no bid/ask on keyless feed)',
+      horizon: b.horizon || 'intraday',
+      dataFreshness: { quoteTime: fresh.quoteTime, ageMinutes: fresh.ageMinutes, stale: fresh.stale },
+      technicalFeatures: e ? { net: e.net, roc10: e.roc10, sma20: e.sma20, sma50: e.sma50, atrPct: e.atrPct } : null,
+      marketRegime: e?.regime || null,
+      action,
+      supportingEvidence: supporting, contradictoryEvidence: contradictory,
+      entryConditions: null, invalidationRules: null,
+      newsReferences: [],
+      evaluationTimeframe: '1h',
+    });
+    if (!rec.ok) return { status: 'bad-request', error: rec.error };
+    return { status: 'ok', observation: { id: rec.observation.id, action, strategyId, instrument, referencePrice: fresh.price, expires: rec.observation.evaluationRules.expiry }, note: 'append-only forward observation — pre-registered before any outcome exists' };
+  } catch (e) { return { status: 'error', error: e.message }; }
+}
+
+/** GET /api/m5/forward — summary + recent observations (kept separate from all other classes). */
+async function handleM5Forward() {
+  const summary = forwardEngine.summarize();
+  const obs = forwardEngine.observations().slice(-30).reverse();
+  const outs = forwardEngine.outcomesByObservation();
+  return {
+    status: 'ok', summary,
+    observations: obs.map(o => ({ id: o.id, at: o.createdAt, strategyId: o.strategyId, instrument: o.instrument, action: o.action, referencePrice: o.referencePrice, horizon: o.horizon, expires: o.evaluationRules?.expiry, outcome: outs[o.id] ? (outs[o.id].state + (outs[o.id].directionCorrect != null ? ' · ' + (outs[o.id].directionCorrect ? 'hit' : 'miss') : '')) : 'pending' })),
+    note: 'FORWARD OBSERVATIONS ONLY — never merged with backtests, simulated trades or synthetic tests; no winner among strategies is declared (M4: NO VALIDATED EDGE)',
+  };
+}
+
+/** POST /api/m5/forward/evaluate — evaluate due observations (idempotent, look-ahead-free). */
+async function handleM5ForwardEvaluate(body) {
+  const force = !!(body || {}).force;
+  const results = await forwardEngine.evaluateObservations({ getCandles: getCandlesForEvaluation, now: Date.now(), force });
+  return { status: 'ok', evaluated: results.length, results };
+}
+
+/**
+ * POST /api/m5/order — submit a SIMULATED demo order through the paper guardian (§3/§5).
+ * body: { accountId, instrument, side, riskPct?, stop, target, scenario?, horizon? }
+ * The guardian vetoes are FINAL (the explanation layer cannot override them).
+ */
+async function handleM5Order(body) {
+  const b = body || {};
+  const accountId = b.accountId;
+  if (!accountId) return { status: 'bad-request', error: 'accountId required (demo accounts: see /api/m5/portfolios)' };
+  const instrument = b.instrument || 'EURUSD';
+  const { state } = portfolio.load(accountId, { strategyId: b.strategyId || 'manual' });
+  const fresh = await quoteFreshness(instrument);
+  if (!fresh.ok) return { status: 'insufficient-data', error: `no live quote for ${instrument}: ${fresh.error}`, guardianBlocked: true, note: 'never trade on stale/missing data — the order was NOT submitted' };
+
+  const equity = portfolio.equity(state);
+  const riskPct = b.riskPct ?? portfolio.ACCOUNT_DEFAULTS.riskPerTradePct;
+  const stop = Number(b.stop), target = Number(b.target);
+  if (!(stop > 0) || !(target > 0)) return { status: 'bad-request', error: 'stop AND target required — no entry without a defined exit/risk plan' };
+  const size = portfolio.sizePosition({ equity, riskPct, entry: fresh.price, stop, instrument });
+  if (!size.ok) return { status: 'bad-request', error: size.error };
+  const dailyPlannedLossPct = state.dailyPlannedLoss[new Date().toISOString().slice(0, 10)] ?? 0;
+
+  const review = paperGuardian.review({
+    side: b.side === 'short' ? 'short' : 'long', instrument, units: size.units, stop, target,
+    plannedRiskPct: riskPct, equity, openPositions: state.positions, pendingOrders: state.pendingOrders,
+    dailyPlannedLossPct, quoteAgeMinutes: fresh.ageMinutes, dataMismatch: false,
+    emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+  });
+  if (review.vetoed) {
+    return { status: 'rejected', guardian: review, note: 'Paper Risk Guardian veto — FINAL (the explanation layer cannot override); nothing was submitted' };
+  }
+  const order = portfolio.submitOrder(state, {
+    instrument, side: b.side === 'short' ? 'short' : 'long', units: size.units,
+    entryRef: fresh.price, stop, target, plannedRisk: size.riskAmount, scenario: b.scenario,
+  });
+  if (!order.ok) return { status: 'rejected', error: order.error, note: 'portfolio-level validation refused the order' };
+  return { status: 'submitted', order: order.order, sizing: { units: size.units, riskAmount: size.riskAmount, stopDistance: size.stopDistance }, guardian: review, note: 'SIMULATED pending order — fills only at the next eligible candle open after the decision; costs are assumed scenarios, not executable prices' };
+}
+
+/** POST /api/m5/fill — process pending orders + check open positions on live candles (§4). */
+async function handleM5Fill(body) {
+  const accountId = (body || {}).accountId;
+  if (!accountId) return { status: 'bad-request', error: 'accountId required' };
+  const { state } = portfolio.load(accountId);
+  try {
+    const { getMarketData } = require('./lib/market');
+    const m = await getMarketData('EURUSD', { timeframes: ['1h'] });
+    const candles = m.timeframes['1h']?.status === 'ok' ? m.timeframes['1h'].candles : [];
+    const fills = portfolio.fillOrders(state, candles);
+    const closes = portfolio.checkPositions(state, candles);
+    return { status: 'ok', fills, closes, equity: portfolio.equity(state), note: 'fills use only candles after the decision time; ambiguous stop/target candles resolve conservatively to the stop' };
+  } catch (e) { return { status: 'error', error: e.message }; }
+}
+
+/** GET /api/m5/portfolios?ids=a,b — portfolio states + performance (simulated trades only). */
+async function handleM5Portfolios(idsParam) {
+  const ids = String(idsParam || '').split(',').map(s => s.trim()).filter(Boolean);
+  const list = ids.length ? ids : ['m2-engine-v1', 'momentum-v1', 'ma-cross-v1', 'majority-v1', 'manual-demo'];
+  const out = {};
+  for (const id of list) {
+    const { state, recovered } = portfolio.load(id, { strategyId: id });
+    out[id] = {
+      accountId: state.accountId, startingCapital: state.startingCapital,
+      cash: state.cash, equity: portfolio.equity(state),
+      openPositions: state.positions.length, pendingOrders: state.pendingOrders.filter(o => o.status === 'pending').length,
+      performance: portfolio.performance(state),
+      circuitBreaker: state.circuitBreaker.triggered, emergencyPause: state.emergencyPause.active,
+      recoveryNote: state.recoveryNote || null, ...(recovered ? { recovered: true } : {}),
+    };
+  }
+  return { status: 'ok', portfolios: out, costModel: portfolio.COST_MODEL, note: 'SIMULATED accounts only — no broker orders, no real money, no credentials; strategies run in separate portfolios for fair comparison' };
+}
+
+/** POST /api/m5/reset — new account id, old history preserved (§3). */
+async function handleM5Reset(body) {
+  const b = body || {};
+  const oldId = b.accountId;
+  if (!oldId) return { status: 'bad-request', error: 'accountId required' };
+  const { state: old } = portfolio.load(oldId);
+  const fresh = portfolio.resetAccount(old, { startingCapital: b.startingCapital, strategyId: b.strategyId });
+  return { status: 'ok', newAccountId: fresh.accountId, resetFrom: fresh.resetFrom, note: 'old account file untouched — history preserved' };
+}
+
+/** GET /api/m5/perf — the M5 dashboard aggregate (§8): separated classes, NO VALIDATED EDGE shown until criteria met. */
+async function handleM5Perf() {
+  const fwd = forwardEngine.summarize();
+  const portfolios = (await handleM5Portfolios()).portfolios;
+  return {
+    status: 'ok',
+    m4Verdict: 'NO VALIDATED EDGE (M4, frozen: no candidate passed the predeclared gates; nothing here overrides it)',
+    forwardObservations: { total: fwd.total, pending: fwd.pending, resolved: fwd.resolved, directional: fwd.directional, byStrategy: fwd.byStrategy, waitFrequency: fwd.total ? +(fwd.waitCount / fwd.total).toFixed(4) : null },
+    simulatedTrades: portfolios,
+    separation: {
+      historicalBacktests: 'docs/M4_REPORT.md + /api/quality/lab (M3/M4 lab) — separate class, never merged here',
+      forwardObservations: '/api/m5/forward — this class only',
+      simulatedTrades: '/api/m5/portfolios — this class only',
+      syntheticTests: 'command-deck synthetic environment — separate class, never merged here',
+      note: 'the four classes are NEVER combined into a single accuracy figure',
+    },
+    probabilityDisplay: 'disabled — M3 calibration gate unmet; percentages are not shown (directive §9)',
+    acceptanceCriteriaPending: 'M5 forward acceptance criteria (predeclared): >= 40 committed forward observations per strategy with >= 20 non-neutral outcomes, net>0 under pessimistic costs, stability across thirds — until then NO VALIDATED EDGE is the standing verdict',
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' }); res.end(); return; }
   const url = req.url.split('?')[0];
@@ -277,7 +481,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url === '/api/health') {
     const sdkPath = process.env.ZAI_SDK_PATH || '/home/z/.bun/install/global/node_modules/z-ai-web-dev-sdk/dist/index.js';
     return json(res, 200, {
-      status: 'ok', milestone: 'M3',
+      status: 'ok', milestone: 'M5',
       providers: {
         vision: { name: 'z-ai-web-dev-sdk (createVision)', available: fs.existsSync(sdkPath), sdkPath: 'server-side only' },
         market: { name: 'yahoo-chart-v8 (PRIMARY, keyless, unofficial)', available: true, needsKey: false },
@@ -341,6 +545,50 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed */ }
     try { return json(res, 200, await handleLedgerEvaluate(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+
+  // ---------------- M5: forward intelligence + demo portfolio ----------------
+  if (req.method === 'POST' && url === '/api/m5/observe') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed */ }
+    try { return json(res, 200, await handleM5Observe(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'GET' && url === '/api/m5/forward') {
+    try { return json(res, 200, await handleM5Forward()); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'POST' && url === '/api/m5/forward/evaluate') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed */ }
+    try { return json(res, 200, await handleM5ForwardEvaluate(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'POST' && url === '/api/m5/order') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { status: 'bad-request', error: 'unreadable JSON body' }); }
+    try { return json(res, 200, await handleM5Order(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'POST' && url === '/api/m5/fill') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed */ }
+    try { return json(res, 200, await handleM5Fill(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'GET' && url === '/api/m5/portfolios') {
+    try { return json(res, 200, await handleM5Portfolios((req.url.split('?')[1] || '').replace(/^[^=]*=/, ''))); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'POST' && url === '/api/m5/reset') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { status: 'bad-request', error: 'unreadable JSON body' }); }
+    try { return json(res, 200, await handleM5Reset(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'GET' && url === '/api/m5/perf') {
+    try { return json(res, 200, await handleM5Perf()); }
     catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
   }
 

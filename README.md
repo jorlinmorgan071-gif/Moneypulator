@@ -1,6 +1,6 @@
 # MONEYPULATOR
 
-**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2), forecast validation & calibration (M3) and strategy research with edge validation (M4) on top of the M1 screenshot-analysis pipeline.**
+**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2), forecast validation & calibration (M3) strategy research with edge validation (M4) and a forward-observation + demo-portfolio paper-trading layer (M5) on top of the M1 screenshot-analysis pipeline.**
 
 Two distinct modes, labelled everywhere in the UI:
 
@@ -100,6 +100,10 @@ What M3 added (full detail in `docs/M3_REPORT.md`):
 
 **Result: NO VALIDATED EDGE.** Zero of nine candidates passed the gates on the validation window (the previously-viewed M3 test window, labelled as such), and **zero of nine on the genuinely untouched GBPUSD=X and JPY=X checks** (evaluated once, after gates were frozen). Best corrected direction (momentum 0.5902) is net-negative after realistic costs; the volatility filter helps MA-cross (−1.48% → +0.59% retail) but fails cost-robustness; S/R zones + breakout are the most valuable evidence group (removing them hurts V1 most). Forward paper observation continues via the M3 ledger; final validation is pending fresh data. Full results, experiment log and per-forecast exports: `docs/M4_REPORT.md`, `exports/m4-strategy-lab-results.json`, `exports/m4-strategy-lab-rows.json`.
 
+## M5 — forward intelligence & demo portfolio
+
+`lib/forward-engine.js` + `lib/portfolio.js` + `lib/paper-guardian.js`: pre-registered, append-only forward observations for four experimental strategies (m2-engine-v1 frozen, momentum-v1, ma-cross-v1, majority-v1 — no winner declared), fully simulated $10,000 demo accounts (per-strategy portfolios, risk-based sizing, next-candle-open fills, documented cost scenarios, stop/target simulation with conservative ambiguity rules, restart recovery, reset-preserving-history) and an independent paper Risk Guardian (0.5% risk/trade, 2% daily planned loss, 3 positions, 1.5% aggregate, duplicate/stale-data/exit-plan vetoes, emergency pause, drawdown circuit breaker — veto-final, not overridable by the explanation layer). The M5 tab keeps the four data classes (backtest / forward / simulated / synthetic) strictly separate and shows the standing **NO VALIDATED EDGE** verdict. Simulated execution only — no broker orders, no real money, no credentials. Details: `docs/M5_REPORT.md`.
+
 ## M1 — real-data screenshot analysis (superseded by M2 pipeline, preserved)
 
 Run the backend and use the first tab:
@@ -118,12 +122,13 @@ node tests/m1.test.js           # M1 unit tests: schema, scenarios, reconciliati
 node tests/m2.test.js           # M2 deterministic suite: TA no-look-ahead, guardian vetoes, ledger, engine (fixtures, no network)
 node tests/m3.test.js           # M3 deterministic suite: forecast specs, outcome states, idempotence, splits, baselines, calibration (fixtures, no network)
 node tests/m4.test.js           # M4 deterministic suite: baseline-leak regressions, matched timestamps, execution timing, costs, gates (fixtures, no network)
+node tests/m5.test.js           # M5 deterministic suite: portfolio accounting, fills/fees, guardian vetoes, restart recovery, ambiguity, append-only forward records (fixtures, no network)
 node tests/integration-m2.test.js # M2 integration: live providers + full real-screenshot pipeline (network required)
 node tests/integration-m3.test.js # M3 integration: real Yahoo history, live lab + calibration, server endpoints, live ledger evaluation (network required)
 node scripts/run-m4-lab.js      # M4 strategy research lab on real history (network; writes exports/)
 ```
 
-Latest results (2026-12-24, M4): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/m3.test.js` **48/48**, `tests/m4.test.js` **23/23**, `tests/integration-m2.test.js` **11/11**, `tests/integration-m3.test.js` **10/10**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). Exit codes captured with `node X > out; echo $?` — genuinely nonzero on failure (three real failures were caught and fixed during M4 development). Fixture tests need no network; integration tests need network (no credentials — all providers keyless or honestly unconfigured).
+Latest results (2026-12-24, M5): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/m3.test.js` **48/48**, `tests/m4.test.js` **23/23**, `tests/m5.test.js` **29/29**, `tests/integration-m2.test.js` **11/11**, `tests/integration-m3.test.js` **10/10**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). Exit codes captured with `node X > out; echo $?` — genuinely nonzero on failure (four real failures were caught and fixed during M5 development). Fixture tests need no network; integration tests need network (no credentials — all providers keyless or honestly unconfigured).
 
 M2 (2026-12-24): all suites passed 23/23, 53/53, 11/11 (superseded by the M3 line above). The async test runner is genuinely awaited — verified with a deliberately failing async test (nonzero exit) before shipping.
 

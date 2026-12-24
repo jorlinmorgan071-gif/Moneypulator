@@ -1,0 +1,228 @@
+{
+ "recordedAt": "2026-12-24T21:21:59.912Z",
+ "run": "deterministic fixtures (no network)",
+ "lifecycle": {
+  "guardianDecision": "allow",
+  "order": {
+   "id": "ORD-20261224212159-ed9a",
+   "status": "filled",
+   "side": "long",
+   "units": 10000,
+   "stop": 1.075,
+   "target": 1.09,
+   "plannedRisk": 50
+  },
+  "sizing": {
+   "ok": true,
+   "units": 10000,
+   "riskAmount": 50,
+   "stopDistance": 0.005,
+   "pipSize": 0.0001
+  },
+  "fill": {
+   "id": "ORD-20261224212159-ed9a",
+   "fillPrice": 1.0803,
+   "candleT": 1797764400000
+  },
+  "close": {
+   "orderId": "ORD-20261224212159-ed9a",
+   "instrument": "EURUSD",
+   "side": "long",
+   "units": 10000,
+   "entry": 1.0803,
+   "exit": 1.0899,
+   "grossPnl": 96,
+   "netPnl": 96,
+   "commission": 0,
+   "openedAt": "2026-12-20T11:00:00.000Z",
+   "closedAt": "2026-12-20T12:00:00.000Z",
+   "scenario": "retail",
+   "note": "target touched — simulated exit at target (net of assumed costs)",
+   "ambiguous": false,
+   "costBasis": "simulated fill at next-candle open 1.0802 +/- assumed costs (retail) — NOT an executable price"
+  },
+  "equityAfter": 10096,
+  "accountingInvariant": true,
+  "performance": {
+   "trades": 1,
+   "wins": 1,
+   "losses": 0,
+   "startingCapital": 10000,
+   "equity": 10096,
+   "netReturnPct": 0.96,
+   "netPnl": 96,
+   "grossPnl": 96,
+   "costsPct": null,
+   "winRate": 1,
+   "avgWin": 96,
+   "avgLoss": null,
+   "expectancy": 96,
+   "profitFactor": "inf",
+   "maxDrawdown": 0,
+   "ambiguousClosures": 0,
+   "costScenario": "retail",
+   "note": "SIMULATED TRADES ONLY — separate from forward observations, backtests and synthetic tests; costs are assumed scenarios, not measurements"
+  }
+ },
+ "rejectedOrder": {
+  "requested": {
+   "side": "long",
+   "units": 40000,
+   "plannedRiskPct": 2,
+   "stop": 1.06,
+   "target": 1.1
+  },
+  "guardianDecision": "veto",
+  "forcedReason": "Paper Risk Guardian veto: P1 planned risk per trade; P4 max aggregate planned risk",
+  "nothingSubmitted": true,
+  "note": "the veto fired BEFORE any order existed — the explanation layer cannot override it"
+ },
+ "ambiguousResolution": {
+  "trade": {
+   "orderId": "ORD-20261224212159-qrq6",
+   "instrument": "EURUSD",
+   "side": "long",
+   "units": 10000,
+   "entry": 1.0803,
+   "exit": 1.0749,
+   "grossPnl": -54,
+   "netPnl": -54,
+   "commission": 0,
+   "openedAt": "2026-12-20T11:00:00.000Z",
+   "closedAt": "2026-12-20T12:00:00.000Z",
+   "scenario": "retail",
+   "note": "AMBIGUOUS candle: stop and target both touched intrabar, order unknowable — CONSERVATIVE stop resolution",
+   "ambiguous": true,
+   "costBasis": "simulated fill at next-candle open 1.0802 +/- assumed costs (retail) — NOT an executable price"
+  },
+  "rule": "stop and target in ONE candle -> conservative STOP resolution, ambiguity recorded (never auto-awarded to the target)"
+ },
+ "forwardObservations": {
+  "file": "/home/z/my-project/moneypulator/data/forward-observations.jsonl",
+  "records": [
+   {
+    "id": "M5-20261224212159-zusv",
+    "strategyId": "m2-engine-v1",
+    "action": "SELL",
+    "referencePrice": 1.08,
+    "expires": "2026-12-20T18:00:00.000Z"
+   },
+   {
+    "id": "M5-20261224212159-c7ic",
+    "strategyId": "momentum-v1",
+    "action": "BUY",
+    "referencePrice": 1.08,
+    "expires": "2026-12-20T18:00:00.000Z"
+   },
+   {
+    "id": "M5-20261224212159-9swd",
+    "strategyId": "ma-cross-v1",
+    "action": "BUY",
+    "referencePrice": 1.08,
+    "expires": "2026-12-20T18:00:00.000Z"
+   },
+   {
+    "id": "M5-20261224212159-yos3",
+    "strategyId": "majority-v1",
+    "action": "BUY",
+    "referencePrice": 1.08,
+    "expires": "2026-12-20T18:00:00.000Z"
+   }
+  ],
+  "evaluated": [
+   {
+    "ref": "M5-20261224212159-zusv",
+    "state": "resolved",
+    "direction": "up",
+    "directionCorrect": false
+   },
+   {
+    "ref": "M5-20261224212159-c7ic",
+    "state": "resolved",
+    "direction": "up",
+    "directionCorrect": true
+   },
+   {
+    "ref": "M5-20261224212159-9swd",
+    "state": "resolved",
+    "direction": "up",
+    "directionCorrect": true
+   },
+   {
+    "ref": "M5-20261224212159-yos3",
+    "state": "resolved",
+    "direction": "up",
+    "directionCorrect": true
+   }
+  ],
+  "idempotentSecondRun": true,
+  "summary": {
+   "total": 4,
+   "pending": 0,
+   "resolved": 4,
+   "expired": 0,
+   "unavailable": 0,
+   "neverTriggered": 0,
+   "ambiguous": 0,
+   "waitCount": 0,
+   "insufficientCount": 0,
+   "directional": {
+    "n": 4,
+    "hits": 3,
+    "misses": 1,
+    "neutral": 0,
+    "accuracy": 0.75,
+    "note": "forward observations ONLY — never merged with backtests, simulated trades or synthetic tests"
+   },
+   "byStrategy": {
+    "m2-engine-v1": {
+     "observations": 1,
+     "wait": 0,
+     "insufficient": 0,
+     "committed": 1,
+     "resolved": 1,
+     "hits": 0,
+     "misses": 1,
+     "neutral": 0,
+     "accuracy": 0
+    },
+    "momentum-v1": {
+     "observations": 1,
+     "wait": 0,
+     "insufficient": 0,
+     "committed": 1,
+     "resolved": 1,
+     "hits": 1,
+     "misses": 0,
+     "neutral": 0,
+     "accuracy": 1
+    },
+    "ma-cross-v1": {
+     "observations": 1,
+     "wait": 0,
+     "insufficient": 0,
+     "committed": 1,
+     "resolved": 1,
+     "hits": 1,
+     "misses": 0,
+     "neutral": 0,
+     "accuracy": 1
+    },
+    "majority-v1": {
+     "observations": 1,
+     "wait": 0,
+     "insufficient": 0,
+     "committed": 1,
+     "resolved": 1,
+     "hits": 1,
+     "misses": 0,
+     "neutral": 0,
+     "accuracy": 1
+    }
+   },
+   "file": "/home/z/my-project/moneypulator/data/forward-observations.jsonl",
+   "note": "append-only; historical observations are never modified — outcomes append as separate lines"
+  }
+ },
+ "note": "DETERMINISTIC DEMO — fixture data only; no predictive accuracy or profitability is claimed from this demonstration"
+}
