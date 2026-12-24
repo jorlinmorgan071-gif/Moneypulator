@@ -39,6 +39,7 @@
     <!-- ============ NAV ============ -->
     <nav aria-label="Views" style="margin-top:12px">
       <button class="active" data-view="m1">SCREENSHOT ANALYSIS <span class="nav-sub">M2 · MARKET INTELLIGENCE</span></button>
+      <button data-view="m3">DECISION QUALITY <span class="nav-sub">M3 · EVALUATION</span></button>
       <button data-view="deck">COMMAND DECK <span class="nav-sub">SYNTHETIC</span></button>
       <button data-view="research">RESEARCH CONSOLE</button>
       <button data-view="risk">RISK CONSOLE</button>
@@ -158,6 +159,42 @@
               <li>No orders, no execution, no live credentials anywhere. Paper/synthetic trading stays on its own tabs.</li>
             </ul>
           </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: M3 DECISION QUALITY ============ -->
+      <section class="view" id="view-m3">
+        <div class="panel">
+          <h2>DECISION QUALITY — FORWARD OBSERVATIONS (M3)</h2>
+          <div class="m1-muted">Every proposal in the append-only ledger — including WAIT and Guardian-rejected — evaluated on its own pre-registered forecast rules. <b>Live forward observations</b> are kept strictly separate from the historical backtest below and from the synthetic command-deck lab; they are never merged into one accuracy figure.</div>
+          <div class="m1-btn-row" style="margin-top:10px">
+            <button class="cta" id="m3QualityRefresh">REFRESH REPORT</button>
+          </div>
+          <div id="m3QualityBody" style="margin-top:10px"></div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <h2>HISTORICAL VALIDATION LABORATORY — BACKTEST (SEPARATE CLASS)</h2>
+          <div class="m1-muted">Chronological dev/cal/test split with purge gaps, walk-forward point-in-time features, and the same four baselines on identical instruments/horizons/periods. Real Yahoo research-grade history; no synthetic substitution.</div>
+          <div class="m1-btn-row" style="margin-top:10px">
+            <input id="m3LabInstrument" class="m1-in" style="max-width:140px" type="text" value="EURUSD" aria-label="Instrument">
+            <select id="m3LabHorizon" class="m1-in" style="max-width:160px" aria-label="Horizon">
+              <option value="intraday" selected>Intraday (1h bars, 8-bar horizon)</option>
+              <option value="swing">Swing (1d bars, 14-bar horizon)</option>
+            </select>
+            <button class="cta primary" id="m3LabRun">RUN BACKTEST</button>
+          </div>
+          <div id="m3LabBody" style="margin-top:10px"></div>
+        </div>
+        <div class="panel" style="margin-top:12px">
+          <h2>M3 HONESTY NOTES</h2>
+          <ul class="m1-notes">
+            <li><b>What is predicted</b> is pre-registered before any outcome is known: close at horizon end above/below a fixed neutral band around the reference price recorded at forecast creation.</li>
+            <li><b>Directional forecast ≠ trade outcome.</b> A correct direction is not proof of a profitable trade; trade outcomes (stop/target level-touch) are tracked separately with no cost simulation from closes alone.</li>
+            <li><b>Ambiguous outcomes</b> (stop and target in one candle) are never auto-resolved to the target — recorded as ambiguous.</li>
+            <li><b>Calibration gates:</b> calibrated percentages are displayed only when out-of-sample Brier beats both the base-rate and the uncalibrated baseline on the untouched test window; otherwise the score stays "uncalibrated evidence score".</li>
+            <li><b>Regime labels are point-in-time</b> (ER/ATR from candles before each forecast) and small-sample slices carry explicit warnings instead of claims.</li>
+            <li>No live-money execution, no broker credentials, no auto-retraining on deterioration — flags are reported only.</li>
+          </ul>
         </div>
       </section>
 
@@ -382,6 +419,7 @@
   <script src="js/voice.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/m2.js"></script>
+  <script src="js/m3.js"></script>
   <script src="js/m1.js"></script>
   <script src="js/main.js"></script>
 </body>

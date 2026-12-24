@@ -1,0 +1,257 @@
+{
+ "dataCoverage": {
+  "provider": "yahoo-chart-v8",
+  "instrument": "EUR/USD",
+  "timeframe": "1h",
+  "bars": 12350,
+  "first": "2024-12-24T20:00:00.000Z",
+  "last": "2026-12-24T20:37:08.000Z",
+  "note": "provider 1h depth reaches ~2024-12-24 (about 2 years); 15m depth is shallower; 1d goes back years"
+ },
+ "labSummary": {
+  "split": {
+   "splitFractions": "60/20/20 % chronological dev/cal/test",
+   "purgeGapBars": 8,
+   "stepBars": 16,
+   "horizonBars": 8,
+   "overlap": "outcome windows are 8 bars, spaced 16 — non-overlapping",
+   "neutralBand": 0.0015,
+   "thresholds": {
+    "strong": 2,
+    "weak": 1
+   },
+   "featurePointInTime": "lib/ta: swings confirmed k=2 bars later; indicators use bars [0..b] only",
+   "newsUsed": "none — no historical news tape available (stated limitation)",
+   "retroChanges": "none — thresholds/band are the live engine constants"
+  },
+  "coverage": {
+   "bars": 12350,
+   "forecastSamples": 309,
+   "calibrationSamples": 154,
+   "testSamples": 155
+  },
+  "strategy": {
+   "committed": {
+    "n": 58,
+    "hits": 11,
+    "misses": 14,
+    "neutralOutcomes": 33,
+    "accuracyNonNeutral": 0.44,
+    "accuracyAll": 0.1897,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately"
+   },
+   "allForecasts": {
+    "n": 155,
+    "hits": 47,
+    "misses": 14,
+    "neutralOutcomes": 94,
+    "accuracyNonNeutral": 0.7705,
+    "accuracyAll": 0.3032,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately"
+   }
+  },
+  "baselines": {
+   "always-up": {
+    "n": 155,
+    "hits": 29,
+    "misses": 32,
+    "neutralOutcomes": 94,
+    "accuracyNonNeutral": 0.4754,
+    "accuracyAll": 0.1871,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately"
+   },
+   "majority-class": {
+    "n": 155,
+    "hits": 32,
+    "misses": 29,
+    "neutralOutcomes": 94,
+    "accuracyNonNeutral": 0.5246,
+    "accuracyAll": 0.2065,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately"
+   },
+   "ma-cross": {
+    "n": 155,
+    "hits": 47,
+    "misses": 14,
+    "neutralOutcomes": 94,
+    "accuracyNonNeutral": 0.7705,
+    "accuracyAll": 0.3032,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately",
+    "kind": "signal",
+    "predictions": 155
+   },
+   "momentum": {
+    "n": 155,
+    "hits": 47,
+    "misses": 14,
+    "neutralOutcomes": 94,
+    "accuracyNonNeutral": 0.7705,
+    "accuracyAll": 0.3032,
+    "note": "accuracy counts a hit only when the predicted direction matches the realized band-direction; neutral outcomes are counted separately",
+    "kind": "signal",
+    "predictions": 155
+   },
+   "base-rate": {
+    "kind": "probability",
+    "constant": 0.1623,
+    "brier": 0.15270458489980887,
+    "note": "constant p(up) from calibration window; Brier vs test outcomes"
+   }
+  },
+  "limitations": [
+   "Yahoo chart v8 is research-grade unofficial data; delays unverified, no bid/ask — execution profitability is NOT claimed from closes alone.",
+   "No costs/slippage model in directional accuracy (trade outcomes are evaluated separately in the live ledger with cost caveats).",
+   "One instrument, one timeframe per run; regime breakdowns are computed per-run (lib/quality) with small-sample warnings.",
+   "History depth: 12350 bars — short samples mean wide uncertainty; results are evidence about the pipeline, not performance claims."
+  ]
+ },
+ "calibration": {
+  "ok": true,
+  "status": "evaluated",
+  "event": "P(close at horizon end is ABOVE the reference price) — directional event only, NOT a probability of profitable trade",
+  "instrument": "EUR/USD",
+  "horizon": "intraday",
+  "insufficiency": null,
+  "models": {
+   "uncalibrated": {
+    "n": 57,
+    "brier": 0.3067,
+    "logLoss": 0.8356,
+    "reliability": [
+     {
+      "band": "[0.1, 0.2)]",
+      "n": 12,
+      "predicted": 0.1538,
+      "observed": 0.5833
+     },
+     {
+      "band": "[0.2, 0.3)]",
+      "n": 7,
+      "predicted": 0.2293,
+      "observed": 0.5714
+     },
+     {
+      "band": "[0.3, 0.4)]",
+      "n": 4,
+      "predicted": 0.3208,
+      "observed": 0.25
+     },
+     {
+      "band": "[0.4, 0.5)]",
+      "n": 11,
+      "predicted": 0.4378,
+      "observed": 0.4545
+     },
+     {
+      "band": "[0.5, 0.6)]",
+      "n": 12,
+      "predicted": 0.5466,
+      "observed": 0.3333
+     },
+     {
+      "band": "[0.6, 0.7)]",
+      "n": 9,
+      "predicted": 0.6792,
+      "observed": 0.5556
+     },
+     {
+      "band": "[0.7, 0.8)]",
+      "n": 6,
+      "predicted": 0.7773,
+      "observed": 0.5
+     }
+    ],
+    "kind": "uncalibrated",
+    "note": "raw score squeezed through a fixed sigmoid — NOT fitted, NOT calibrated; displayed for comparison only"
+   },
+   "sigmoid": {
+    "n": 57,
+    "brier": 0.2506,
+    "logLoss": 0.6947,
+    "reliability": [
+     {
+      "band": "[0.3, 0.4)]",
+      "n": 15,
+      "predicted": 0.3613,
+      "observed": 0.5333
+     },
+     {
+      "band": "[0.4, 0.5)]",
+      "n": 27,
+      "predicted": 0.4402,
+      "observed": 0.3704
+     },
+     {
+      "band": "[0.5, 0.6)]",
+      "n": 19,
+      "predicted": 0.5461,
+      "observed": 0.5789
+     }
+    ],
+    "kind": "sigmoid",
+    "params": {
+     "a": -0.152593,
+     "b": -0.280436,
+     "n": 57
+    },
+    "note": "logistic a*score+b fitted on the calibration window only"
+   },
+   "isotonic": {
+    "n": 57,
+    "brier": 0.2505,
+    "logLoss": 0.6943,
+    "reliability": [
+     {
+      "band": "[0.4, 0.5)]",
+      "n": 46,
+      "predicted": 0.4054,
+      "observed": 0.4565
+     },
+     {
+      "band": "[0.5, 0.6)]",
+      "n": 15,
+      "predicted": 0.5,
+      "observed": 0.5333
+     }
+    ],
+    "kind": "isotonic",
+    "blocks": 4,
+    "note": "PAV isotonic with 4 blocks on 57 samples"
+   },
+   "base-rate": {
+    "n": 57,
+    "brier": 0.2508,
+    "logLoss": 0.6947,
+    "reliability": [
+     {
+      "band": "[0.4, 0.5)]",
+      "n": 61,
+      "predicted": 0.4386,
+      "observed": 0.4754
+     }
+    ],
+    "kind": "base-rate",
+    "constant": 0.4386,
+    "note": "constant p(up) = calibration-window up-rate"
+   }
+  },
+  "gate": {
+   "sample": true,
+   "beatsBaseRate": false,
+   "beatsUncalibrated": true,
+   "rules": "display gate: n_test >= 20 AND Brier_sigmoid < Brier_baseRate - 0.005 AND Brier_sigmoid < Brier_uncalibrated - 0.005 — all evaluated on the untouched test window. A pass by a noise-level margin (e.g. 0.0002) does NOT enable display.",
+   "passed": false,
+   "isotonicPassed": false
+  },
+  "display": {
+   "allowed": false,
+   "model": null,
+   "note": "a display gate failed — uncalibrated evidence score retained; which gate failed is listed in gate.rules"
+  },
+  "warnings": [
+   "small test sample: Brier differences of a few points are within noise; reliability bands are wide",
+   "A lower Brier score alone does not prove better calibration — reliability bands must be inspected.",
+   "Neutral outcomes are excluded from the up/down event; they are tracked separately in the quality report."
+  ]
+ }
+}

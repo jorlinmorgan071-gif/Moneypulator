@@ -500,7 +500,7 @@ t('outcome evaluation: uses ONLY candles strictly after the analysis timestamp (
   ];
   const r = await ledger.evaluateOutcomes({ getCandles: async () => candles, now: Date.parse('2026-12-25T00:00:00Z') });
   const done = r.find(x => x.ref === p.id);
-  assert.strictEqual(done.status, 'resolved');
+  assert.strictEqual(done.state, 'resolved');
   assert.ok(Math.abs(done.returnPct - 10) < 1e-6, `returnPct must be +10% (got ${done.returnPct})`);
   assert.ok(done.directionCorrect === true);
 });
@@ -514,13 +514,13 @@ t('outcome evaluation: stop/target levels checked against post-analysis extremes
   const out = ledger.outcomesByProposal()[p.id];
   assert.strictEqual(out.stopHit, true);
   assert.strictEqual(out.targetHit, false);
-  assert.strictEqual(out.planResult, 'stop level reached');
+  assert.strictEqual(out.trade.planResult, 'stop level reached');
 });
-t('outcome evaluation: feed unavailable -> unresolved, never fabricated', async () => {
+t('outcome evaluation: feed unavailable -> unavailable state, never fabricated', async () => {
   const p = ledger.append({ type: 'proposal', analysisAt: '2026-12-24T10:00:00Z', analysisAtMs: Date.parse('2026-12-24T10:00:00Z'), instrument: 'EUR/USD', horizon: 'intraday', horizonEndMs: Date.parse('2026-12-24T11:00:00Z'), evaluationTimeframe: '1h', proposedAction: 'WAIT', noDirection: false, quoteAtAnalysis: 1, outcome: 'pending' });
   const r = await ledger.evaluateOutcomes({ getCandles: async () => null, now: Date.parse('2026-12-25T00:00:00Z') });
   const out = ledger.outcomesByProposal()[p.id];
-  assert.strictEqual(out.status, 'unresolved');
+  assert.strictEqual(out.state, 'unavailable');
   assert.ok(out.reason.includes('feed unavailable'));
 });
 t('outcome evaluation: not-yet-due proposals stay pending (no forced evaluation)', async () => {

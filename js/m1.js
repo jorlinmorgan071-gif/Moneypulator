@@ -17,6 +17,7 @@ MP.M1 = (() => {
     confirmed: { instrument: '', timeframe: '', chartTime: '', horizon: 'swing', intent: 'outlook', existingPosition: 'none', riskBudgetPct: '' },
     analysis: null,
     backendDown: false,
+    instrumentAck: false,   // M3 §1: set after the mismatch-gate acknowledgement
     records: JSON.parse(localStorage.getItem('mp_m1_records') || '[]'),
   };
 
@@ -89,13 +90,15 @@ MP.M1 = (() => {
       imageBase64: base64(),
       confirmed: state.confirmed,
       intent: state.confirmed.intent,
+      instrumentAck: !!state.instrumentAck,   // M3 §1: explicit acknowledgement when screenshot & selection disagree
     });
     state.backendDown = d.status === 'backend-down';
     state.analysis = d;
     state.step = 'analysis';
     render();
     if (d.status === 'need-input') { /* rendered inside the confirm step below */ }
-    if (d.status === 'ok') persistRecord(d);
+    if (d.status === 'confirm-instrument') { /* rendered as its own explicit gate panel */ }
+    if (d.status === 'ok') { persistRecord(d); state.instrumentAck = false; }
   }
 
   function persistRecord(d) {
@@ -224,6 +227,20 @@ MP.M1 = (() => {
     }
     if (['need-input', 'unsupported-instrument', 'insufficient-data'].includes(d.status)) {
       box.innerHTML = `<div class="m1-unavail"><b>${d.status === 'need-input' ? 'Missing information' : d.status === 'unsupported-instrument' ? 'Unsupported instrument' : 'Insufficient data'}.</b> ${esc0(d.note || d.error || '')}${d.status === 'need-input' ? '<ul>' + (d.questions || []).map(q => `<li>${q.question}</li>`).join('') + '</ul>' : ''}</div>`;
+      return;
+    }
+    // M3 §1: instrument mismatch gate — explicit acknowledgement, never silent substitution
+    if (d.status === 'confirm-instrument') {
+      const findings = (d.gate && d.gate.findings) || [];
+      box.innerHTML = `<div class="m1-unavail"><b>Instrument mismatch — confirmation required.</b>
+        <div style="margin-top:6px">${findings.map(f => `<div>· ${esc0(f.message)}</div>`).join('')}</div>
+        <div style="margin-top:8px">${esc0(d.note || '')}</div>
+        <div class="m1-btn-row" style="margin-top:10px">
+          <button class="cta warn-btn" id="m1AckMismatch">I REALLY WANT THIS INSTRUMENT — ANALYZE ANYWAY</button>
+        </div>
+        <div class="m1-muted" style="margin-top:6px">The acknowledgement is recorded with the analysis (user correction preserved, original extraction kept separate). Nothing is substituted silently.</div></div>`;
+      const ack = document.getElementById('m1AckMismatch');
+      if (ack) ack.addEventListener('click', () => { state.instrumentAck = true; runAnalysis(); });
       return;
     }
     if (d.status !== 'ok') {

@@ -175,4 +175,9 @@ async function getCandles(yahooSymbol, timeframe) {
   return value;
 }
 
-module.exports = { getCandles, INTERVAL_PARAM, classifyData, sessionStatus, aggregate };
+/** Raw chart-URL fetch exposed for the M3 validation lab (period/range history). */
+async function _rawChart(url) {
+  return getJSON(url);
+}
+
+module.exports = { getCandles, INTERVAL_PARAM, classifyData, sessionStatus, aggregate, _rawChart };

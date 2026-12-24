@@ -1,6 +1,6 @@
 # MONEYPULATOR
 
-**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2) on top of the M1 screenshot-analysis pipeline.**
+**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2) and a forecast-validation & calibration layer (M3) on top of the M1 screenshot-analysis pipeline.**
 
 Two distinct modes, labelled everywhere in the UI:
 
@@ -75,6 +75,25 @@ Flow: upload/paste/**camera-capture** a chart screenshot → real vision extract
 
 Provider selection, probe evidence, env vars, test results, demo records and known limitations: `docs/M2_REPORT.md`.
 
+## M3 — forecast validation, outcome tracking & calibration
+
+Run the backend and use the **DECISION QUALITY** tab:
+
+```bash
+node server.js            # http://localhost:8824 — then open the "DECISION QUALITY (M3)" tab
+```
+
+What M3 added (full detail in `docs/M3_REPORT.md`):
+
+- **Instrument-mismatch gate**: when the screenshot's read instrument disagrees with the selected instrument, analysis **refuses to run** until an explicit acknowledgement — the original vision extraction and the user correction are preserved separately on the record; nothing is ever silently substituted.
+- **Pre-registered forecasts**: every proposal is stored with its measurable event defined *before* the result is known — reference price + type, horizon expiry, fixed neutral band per horizon, provider, versions, evidence score.
+- **Outcome evaluation engine** (`lib/outcomes.js`): pending / resolved / expired / unavailable / invalidated / never-triggered / ambiguous states; the **same-candle ambiguity rule** (stop and target in one candle is never auto-awarded to the target); idempotent, append-only evaluation with look-ahead prevention.
+- **Historical validation laboratory** (`lib/validation-lab.js`): chronological dev/cal/test splits with purge gaps, point-in-time features, non-overlapping forecast windows, and four baseline families (always-up, majority-class, MA-cross, momentum) plus a base-rate probability baseline — on **real Yahoo history** (~2 years of 1h candles for EUR/USD).
+- **Probability calibration** (`lib/calibrate.js`): sigmoid and isotonic (sample-gated) mappings from evidence score to P(close above reference at expiry); Brier/log-loss/reliability bands; a documented out-of-sample display gate with a minimum Brier margin so a noise-level "pass" cannot enable percentages.
+- **Decision-quality dashboard** (`/api/quality`, the M3 tab): forward observations strictly separated from backtests and synthetic tests; regime/volatility/instrument/horizon breakdowns with small-sample warnings; WAIT frequency; missing and ambiguous outcomes; deterioration flag reported without auto-retraining.
+
+**Honest M3 findings (real data, recorded not hidden):** on real EUR/USD 1h history the M2 committed strategy accuracy was **0.44 vs MA-cross 0.77** (n=58 vs 155) — the strategy **does not beat simple baselines** on this data; calibration gates **did not pass** the display margin on this sample (sigmoid Brier 0.2506 vs base-rate 0.2508 — noise-level), so **no calibrated percentages are displayed** and the evidence score remains explicitly uncalibrated. These are research findings, not performance claims.
+
 ## M1 — real-data screenshot analysis (superseded by M2 pipeline, preserved)
 
 Run the backend and use the first tab:
@@ -91,10 +110,14 @@ Flow: upload/paste a chart screenshot → real vision extraction (structured, wi
 node scripts/test-engine.js    # synthetic engine test suite (Node, no DOM needed)
 node tests/m1.test.js           # M1 unit tests: schema, scenarios, reconciliation, provider failures
 node tests/m2.test.js           # M2 deterministic suite: TA no-look-ahead, guardian vetoes, ledger, engine (fixtures, no network)
+node tests/m3.test.js           # M3 deterministic suite: forecast specs, outcome states, idempotence, splits, baselines, calibration (fixtures, no network)
 node tests/integration-m2.test.js # M2 integration: live providers + full real-screenshot pipeline (network required)
+node tests/integration-m3.test.js # M3 integration: real Yahoo history, live lab + calibration, server endpoints, live ledger evaluation (network required)
 ```
 
-M2 (2026-12-24): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/integration-m2.test.js` **11/11**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). The async test runner is genuinely awaited — verified with a deliberately failing async test (nonzero exit) before shipping.
+Latest results (2026-12-24, M3): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/m3.test.js` **48/48**, `tests/integration-m2.test.js` **11/11**, `tests/integration-m3.test.js` **10/10**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). Exit codes verified nonzero on failure. Fixture tests need no network; integration tests need network (no credentials — all providers keyless or honestly unconfigured).
+
+M2 (2026-12-24): all suites passed 23/23, 53/53, 11/11 (superseded by the M3 line above). The async test runner is genuinely awaited — verified with a deliberately failing async test (nonzero exit) before shipping.
 
 Engine tests verify: market generation, point-in-time features, ensemble output, fills/rejections/abstentions, accounting invariants (equity = cash + Σ qty·mark), kill-switch veto, walk-forward stats, calibration, and deterministic replay.
 

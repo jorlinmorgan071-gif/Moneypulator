@@ -342,6 +342,7 @@ window.MP = window.MP || {};
     initJarvis();
     if (MP.M2 && MP.M2.init) MP.M2.init();   // M2: ledger panel, intent form, camera capture
     if (MP.M1 && MP.M1.init) MP.M1.init();   // M1 screenshot-analysis pipeline (M2 renderer takes over for M2 responses)
+    if (MP.M3 && MP.M3.init) MP.M3.init();   // M3: decision-quality dashboard + validation lab view
     addLog('Command deck live (synthetic mode). Ask JARVIS or advance the session.', 'info');
   }
 
