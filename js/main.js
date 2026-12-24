@@ -280,8 +280,8 @@ window.MP = window.MP || {};
     MP.FX.particles(el('bgParticles'));
     const bootEl = el('bootLog');
     MP.FX.boot([
-      'MONEYPULATOR kernel v1.0.0 — cold start',
-      'Synthetic market feed: 8 instruments, 2 years, regimes armed',
+      'MONEYPULATOR kernel v1.1.0 — cold start',
+      'SYNTHETIC market feed (test environment): 8 instruments, 2 years, regimes armed',
       'Data quality gates … 6/6 ACTIVE',
       'Feature pipeline: 13 features per instrument — point-in-time OK',
       'Ensemble: trend / mean-reversion / event / statistical — loaded',
@@ -293,8 +293,8 @@ window.MP = window.MP || {};
     ], bootEl, () => {
       el('bootScreen').classList.add('done');
       setTimeout(() => el('bootScreen').remove(), 700);
-      MP.Voice.speak('Moneypulator online. All systems nominal. Standing by for your orders, sir.');
-      addLog('Boot complete — all subsystems green', 'ok');
+      MP.Voice.speak('Moneypulator online in synthetic test mode. Real-market analysis is on the screenshot analysis tab.');
+      addLog('Boot complete — synthetic test environment (NOT live data)', 'ok');
     });
 
     // engine init
@@ -340,7 +340,8 @@ window.MP = window.MP || {};
     el('muteChk').addEventListener('change', e => { app.muted = e.target.checked; if (e.target.checked) MP.Voice.stopSpeaking(); });
 
     initJarvis();
-    addLog('Command deck live. Ask JARVIS or advance the session.', 'info');
+    if (MP.M1 && MP.M1.init) MP.M1.init();   // M1 screenshot-analysis pipeline
+    addLog('Command deck live (synthetic mode). Ask JARVIS or advance the session.', 'info');
   }
 
   document.addEventListener('DOMContentLoaded', boot);

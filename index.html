@@ -27,7 +27,7 @@
         <span class="v">v1.0.0 · PAPER</span>
       </div>
       <div class="sys-state">
-        <span class="pill live">FEED LIVE</span>
+        <span class="pill" id="feedTag" title="The command deck runs on a generated synthetic market — not a live feed">SYNTHETIC FEED</span>
         <span class="pill" id="regimeTag">—</span>
         <span class="pill" id="dayTag">SESSION 0</span>
       </div>
@@ -38,7 +38,8 @@
 
     <!-- ============ NAV ============ -->
     <nav aria-label="Views" style="margin-top:12px">
-      <button class="active" data-view="deck">COMMAND DECK</button>
+      <button class="active" data-view="m1">SCREENSHOT ANALYSIS <span class="nav-sub">M1 · REAL DATA</span></button>
+      <button data-view="deck">COMMAND DECK <span class="nav-sub">SYNTHETIC</span></button>
       <button data-view="research">RESEARCH CONSOLE</button>
       <button data-view="risk">RISK CONSOLE</button>
       <button data-view="jarvis">JARVIS</button>
@@ -46,8 +47,100 @@
     </nav>
 
     <main>
-      <!-- ============ VIEW: COMMAND DECK ============ -->
-      <section class="view active" id="view-deck">
+      <!-- ============ VIEW: M1 SCREENSHOT ANALYSIS (real providers) ============ -->
+      <section class="view active" id="view-m1">
+        <div class="m1-wrap">
+          <div class="panel m1-panel">
+            <h2>SCREENSHOT ANALYSIS — M1 PIPELINE (REAL PROVIDERS)</h2>
+            <div class="m1-health" id="m1Health">checking backend…</div>
+            <div class="m1-steps">
+              <span class="m1-stepnum">1 UPLOAD</span><span class="m1-stepnum">2 EXTRACT</span><span class="m1-stepnum">3 CONFIRM</span><span class="m1-stepnum">4 ANALYSIS</span>
+            </div>
+
+            <!-- STEP 1: upload -->
+            <div id="m1StepUpload">
+              <div class="m1-drop" id="m1Drop">
+                <div class="m1-drop-title">Drop a chart screenshot here</div>
+                <div class="m1-drop-note">or click to browse · paste with Ctrl/⌘+V · PNG/JPEG/WebP/GIF/BMP · max 8 MB</div>
+                <input type="file" id="m1File" accept="image/*" hidden>
+              </div>
+              <div id="m1UploadError" class="m1-upload-error" hidden></div>
+              <div class="m1-preview" id="m1Preview"></div>
+              <button class="cta primary" id="m1AnalyzeStart" disabled>EXTRACT CHART DATA</button>
+            </div>
+
+            <!-- STEP 2: extracting -->
+            <div id="m1StepExtract" hidden>
+              <div class="m1-progress"><span class="ok">[ WORKING ]</span> Sending the screenshot to the vision provider and validating its structured output…</div>
+            </div>
+
+            <!-- STEP 3: confirm -->
+            <div id="m1StepConfirm" hidden>
+              <div class="m1-grid2">
+                <div>
+                  <div class="m1-sec-h">Extracted fields (editable — unknowns need your input)</div>
+                  <div class="m1-rows" id="m1Extracted"></div>
+                  <div class="m1-sec-h" style="margin-top:12px">Vision observations (facts &amp; hypotheses)</div>
+                  <ul class="m1-obs" id="m1Observations"></ul>
+                </div>
+                <div>
+                  <div class="m1-sec-h">Confirm &amp; correct</div>
+                  <label class="m1-lbl">Instrument (required — e.g. EURUSD, GBPUSD)</label>
+                  <input id="m1Inst" class="m1-in" type="text" placeholder="EURUSD">
+                  <label class="m1-lbl">Timeframe (if known)</label>
+                  <input id="m1Tf" class="m1-in" type="text" placeholder="M15, H1, D1…">
+                  <label class="m1-lbl">Chart timestamp (if visible)</label>
+                  <input id="m1Time" class="m1-in" type="text" placeholder="2026-12-23 14:30">
+                  <label class="m1-lbl">Holding period / horizon</label>
+                  <select id="m1Horizon" class="m1-in">
+                    <option value="scalping">Scalping (minutes — see limitation note)</option>
+                    <option value="intraday">Intraday (next trading day)</option>
+                    <option value="swing" selected>Swing (days–weeks)</option>
+                    <option value="custom">Custom (define yourself)</option>
+                  </select>
+                  <label class="m1-lbl">Analysis intent</label>
+                  <select id="m1Intent" class="m1-in">
+                    <option value="general" selected>General analysis</option>
+                    <option value="specific">A specific scenario I have in mind</option>
+                  </select>
+                  <div id="m1ConfirmErr" class="m1-upload-error" hidden></div>
+                  <div class="m1-btn-row">
+                    <button class="cta primary" id="m1ConfirmGo">RUN ANALYSIS</button>
+                    <button class="cta" id="m1ConfirmBack">BACK</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 4: analysis -->
+            <div id="m1StepAnalysis" hidden>
+              <div id="m1AnalysisBody"></div>
+              <div class="m1-btn-row" style="margin-top:12px">
+                <button class="cta" id="m1AgainBtn">NEW SCREENSHOT</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel m1-panel m1-side">
+            <h2>RECORDS (LOCAL)</h2>
+            <div class="m1-muted">Analysis records stored in this browser only: <b id="m1RecordCount">0</b> · outcome evaluation is M2.</div>
+            <div id="m1Records" style="margin-top:10px"></div>
+            <div class="m1-btn-row"><button class="cta" id="m1DeleteRecords">DELETE ALL RECORDS</button></div>
+            <h2 style="margin-top:16px">M1 SCOPE &amp; HONESTY NOTES</h2>
+            <ul class="m1-notes">
+              <li>Vision extraction is a <b>real provider call</b> (no mocked results). Fields not legible are marked UNKNOWN — never invented.</li>
+              <li>Market context: ECB daily FX fixings (Frankfurter) — <b>not tick data, no bid/ask</b>. Scalping horizons cannot be resolved with daily data; the analysis says so.</li>
+              <li>News: GDELT index. When it is rate-limited or down, the analysis is delivered WITHOUT news and says so explicitly.</li>
+              <li>Scenarios are qualitative with an <b>uncalibrated score</b> — not probabilities. Calibrated probabilities arrive in M2 after validation.</li>
+              <li>Screenshot price vs feed price is compared; conflicts (e.g. equity chart analysed as EURUSD) are flagged, not silently accepted.</li>
+              <li>No orders, no execution, no live credentials. Paper/synthetic trading stays on its own tabs.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ VIEW: COMMAND DECK (SYNTHETIC) ============ -->
+      <section class="view" id="view-deck">
         <div class="grid" id="topGrid">
           <div class="panel stat"><div class="lbl">EQUITY</div><div class="val" id="eqVal">$100,000</div><div class="sub">PAPER ACCOUNT</div></div>
           <div class="panel stat"><div class="lbl">SESSION P&L</div><div class="val" id="pnlVal">$0</div><div class="sub">vs START CAPITAL</div></div>
@@ -266,6 +359,7 @@
   <script src="js/jarvis.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/fx.js"></script>
+  <script src="js/m1.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

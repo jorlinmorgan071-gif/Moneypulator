@@ -33,7 +33,7 @@ MP.Jarvis = (() => {
       fn() {
         const { app, snap } = currentSnapshot();
         const pos = snap.positions.length ? snap.positions.map(p => `${p.sym} ${p.qty} @ $${p.avg.toFixed(2)} (${p.pnl >= 0 ? '+' : ''}${fmt$(p.pnl)})`).join('; ') : 'no open positions';
-        return `System nominal. Equity ${fmt$(snap.equity)}, cash ${fmt$(snap.cash)}, gross exposure ${fmt$(snap.gross)}. Open book: ${pos}. Session day ${app.day} of ${S().sessions}. Risk guardian online, ${app.guardianVetoes} lifetime vetoes.`;
+        return `Synthetic test environment — figures below are from the generated demo market, NOT real prices. Equity ${fmt$(snap.equity)}, cash ${fmt$(snap.cash)}, gross exposure ${fmt$(snap.gross)}. Open book: ${pos}. Session day ${app.day} of ${S().sessions}. Risk guardian online, ${app.guardianVetoes} lifetime vetoes. Use the SCREENSHOT ANALYSIS tab for real-data analysis.`;
       },
     },
     {
@@ -129,13 +129,13 @@ MP.Jarvis = (() => {
     {
       re: /\b(who are you|what are you|your name|jarvis)\b/i,
       fn() {
-        return 'I am JARVIS, the command interface of MONEYPULATOR — a quantitative research and paper-trading intelligence. I read the ledger, the forecasts and the risk engine, and I answer with what the data actually says. I do not place orders, and I do not speculate beyond the evidence.';
+        return 'I am JARVIS, the command interface of MONEYPULATOR — a quantitative research and paper-trading intelligence. This console runs on the synthetic test market; real-data screenshot analysis lives on its own tab. I read the ledger, the forecasts and the risk engine, and I answer with what the data actually says. I do not place orders, and I do not speculate beyond the evidence.';
       },
     },
     {
       re: /\b(hello|hi|hey|good (morning|evening|afternoon)|wake up)\b/i,
       fn() {
-        return 'Good to have you back. All systems nominal: market feed live, ensemble computing, guardian armed. What shall we look at?';
+        return 'Good to have you back. All systems nominal: synthetic market loaded, ensemble computing, guardian armed. Note: this console runs on generated data — the screenshot analysis tab uses real providers. What shall we look at?';
       },
     },
     {

@@ -1,8 +1,13 @@
 # MONEYPULATOR
 
-**Advanced Trading Intelligence — a research-grade, paper-trading command deck with a JARVIS voice interface.**
+**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, plus a real-data screenshot analysis pipeline (M1).**
 
-Open `index.html` in any browser. No build step, no server, no keys required.
+Two distinct modes, labelled everywhere in the UI:
+
+- **SCREENSHOT ANALYSIS (M1)** — *real providers*: real vision extraction, real ECB FX rates, real news index (when available). Run `node server.js` and open `http://localhost:8824`.
+- **COMMAND DECK (SYNTHETIC)** — the original offline demo: generated market, paper account, risk guardian, validation lab. Figures there are synthetic test results, **not real performance**.
+
+Open `index.html` in any browser for the synthetic demo (no build, no server, no keys). For M1 real-data analysis, start the backend: `node server.js` (needs the z-ai SDK path; see `docs/M1_REPORT.md`).
 
 ![UI style: HUD command deck](assets/screenshot.png)
 
@@ -10,11 +15,11 @@ Open `index.html` in any browser. No build step, no server, no keys required.
 
 ## What it is
 
-MONEYPULATOR is a self-contained quantitative research & paper-trading platform that follows a strict doctrine:
+MONEYPULATOR is a quantitative research & paper-trading platform that follows a strict doctrine:
 
 > **Evidence before confidence. Forecasts are distributions, not promises. Risk controls veto everything. The system must be allowed to say: no trade.**
 
-It simulates a regime-switching market (8 instruments × 504 sessions), computes point-in-time features, runs a 4-model ensemble with uncertainty and abstention, sizes positions from risk budgets, executes paper orders with realistic costs, and evaluates everything through a walk-forward validation lab with calibration tracking and promotion gates. A JARVIS assistant (text + voice) reports live engine state — clear, direct, and grounded in the data; it can never place orders.
+The synthetic mode simulates a regime-switching market (8 instruments × 504 sessions), computes point-in-time features, runs a 4-model ensemble with uncertainty and abstention, sizes positions from risk budgets, executes paper orders with realistic costs, and evaluates everything through a walk-forward validation lab with calibration tracking and promotion gates. A JARVIS assistant (text + voice) reports engine state — clear, direct, and grounded in the data; it can never place orders.
 
 ## Architecture
 
@@ -46,15 +51,25 @@ Vendored libraries (offline, MIT): Chart.js 4.4.4, anime.js 3.2.2, Howler 2.2.4 
 - The Risk Guardian is deterministic and independent — no model output can bypass it, and exits are never blocked by model disagreement (stops must always be executable).
 - Every decision (fill, rejection, abstention) is recorded in an append-only ledger with forecast, guardian reasons, and regime.
 
-## Honest performance
+## Honest performance (SYNTHETIC — not real performance)
 
-The built-in demo is a synthetic market in which the equal-weight benchmark returns **+13%** while the strategy (risk-limited, long-only, cost-aware) returns **+3.98%** with max drawdown **−23.7%** — and the promotion gates correctly return **HOLD — GATES NOT MET**. That verdict is the point: the platform measures what it does not know instead of performing certainty.
+The built-in demo runs on a **generated synthetic market**. Within it, the equal-weight benchmark returns **+13%** while the strategy (risk-limited, long-only, cost-aware) returns **+3.98%** with max drawdown **−23.7%** — and the promotion gates correctly return **HOLD — GATES NOT MET**. These numbers demonstrate engine behaviour on test data only; they are **not** evidence of real-market profitability. Additionally, the strategy's walk-forward currently uses fixed model scores (no periodic retraining), and the ensemble's `pUp` is a sigmoid of the aggregate score — labelled as an uncalibrated score, not a validated probability. Calibration measurement exists in the lab; calibrated forecasting is deferred to M2 per the Phase 2 directive.
+
+## M1 — real-data screenshot analysis
+
+Run the backend and use the first tab:
+
+```bash
+node server.js            # http://localhost:8824 — serves the frontend + provider APIs
+```
+
+Flow: upload/paste a chart screenshot → real vision extraction (structured, with `unknown` fields where illegible — nothing invented) → confirm/correct instrument, timeframe, chart time, horizon → analysis with **real ECB FX rates** (Frankfurter; daily fixings — no bid/ask, no intraday candles) and **GDELT news** (when available; explicitly labelled unavailable otherwise) → screenshot-vs-feed staleness checks → qualitative bullish/bearish/neutral scenarios with evidence for and against, conditions, invalidation, and limitations. Scenario scores are explicitly labelled **uncalibrated scores, not probabilities**. Provider details and known limitations: `docs/M1_REPORT.md`.
 
 ## Development
 
 ```bash
-# run the headless engine test suite (Node, no DOM needed)
-node scripts/test-engine.js
+node scripts/test-engine.js    # synthetic engine test suite (Node, no DOM needed)
+node tests/m1.test.js           # M1 unit tests: schema, scenarios, staleness, provider failures
 ```
 
 Engine tests verify: market generation, point-in-time features, ensemble output, fills/rejections/abstentions, accounting invariants (equity = cash + Σ qty·mark), kill-switch veto, walk-forward stats, calibration, and deterministic replay.
