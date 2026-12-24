@@ -1,0 +1,952 @@
+{
+ "runAt": "2026-12-24T20:57:24.267Z",
+ "labVersion": "m4-strategy-lab/1",
+ "costAssumptions": "retail = 1.0 pip round-trip + 0.5 pip slippage; pessimistic = 2.0 + 1.0; pip = 0.0001 — DOCUMENTED ASSUMPTIONS, not executable-profit claims",
+ "gateDefinitions": "G1 sample >= 40 committed & >= 20 non-neutral · G2 net>0 retail · G3 maxDD<10 · G4 beat always-up+majority+buy&hold (dir + net) · G5 positive expectancy each third · G6 net>0 pessimistic",
+ "executionModel": "entry at NEXT-bar OPEN after the signal; exit at close of bar entry+H-1 (H=8); 1 unit notional; no stop/target for candidates that define none",
+ "validation": {
+  "symbol": "EURUSD=X",
+  "bars": 12350,
+  "gridStart": 9880,
+  "forecasts": 154,
+  "windowLabel": "validation (M3 test window — PREVIOUSLY VIEWED in M3; not a fresh holdout)",
+  "upCount": 20,
+  "nonNeutral": 44,
+  "majority": "down",
+  "buyHoldNet": -7.4213
+ },
+ "candidates": {
+  "m2-engine-v1": {
+   "label": "V1 — existing M2 strategy, FROZEN (commit |net| >= 2)",
+   "coverage": {
+    "bars": 154,
+    "signals": 49,
+    "abstained": 105,
+    "abstentionRate": 0.6818
+   },
+   "directional": {
+    "n": 49,
+    "hits": 9,
+    "misses": 7,
+    "neutral": 33,
+    "accNonNeutral": 0.5625
+   },
+   "retail": {
+    "net": 0.6314,
+    "trades": 49,
+    "pf": 1.225,
+    "mdd": 0.6549,
+    "expectancy": 0.0129
+   },
+   "gross": {
+    "net": 1.2833
+   },
+   "pessimistic": {
+    "net": -0.0197
+   },
+   "thirds": [
+    -0.0273,
+    0.0222,
+    0.048
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": true,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "ma-cross": {
+   "label": "V2 — MA crossover (SMA20 vs SMA50)",
+   "coverage": {
+    "bars": 154,
+    "signals": 154,
+    "abstained": 0,
+    "abstentionRate": 0
+   },
+   "directional": {
+    "n": 154,
+    "hits": 22,
+    "misses": 22,
+    "neutral": 110,
+    "accNonNeutral": 0.5
+   },
+   "retail": {
+    "net": -1.4816,
+    "trades": 154,
+    "pf": 0.853,
+    "mdd": 2.5896,
+    "expectancy": -0.0096
+   },
+   "gross": {
+    "net": 0.5733
+   },
+   "pessimistic": {
+    "net": -3.5353
+   },
+   "thirds": [
+    -0.0245,
+    -0.0053,
+    0.0014
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": false,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "momentum": {
+   "label": "V3 — momentum (ROC10 sign)",
+   "coverage": {
+    "bars": 154,
+    "signals": 154,
+    "abstained": 0,
+    "abstentionRate": 0
+   },
+   "directional": {
+    "n": 154,
+    "hits": 20,
+    "misses": 24,
+    "neutral": 110,
+    "accNonNeutral": 0.4545
+   },
+   "retail": {
+    "net": -3.329,
+    "trades": 154,
+    "pf": 0.7,
+    "mdd": 4.1604,
+    "expectancy": -0.0216
+   },
+   "gross": {
+    "net": -1.2741
+   },
+   "pessimistic": {
+    "net": -5.3827
+   },
+   "thirds": [
+    -0.0058,
+    -0.0299,
+    -0.0295
+   ],
+   "beatsAlwaysUp": false,
+   "beatsMajority": false,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "trend-vol": {
+   "label": "V4 — MA cross WITH volatility filter (ATR% > 60-bar median)",
+   "coverage": {
+    "bars": 154,
+    "signals": 58,
+    "abstained": 96,
+    "abstentionRate": 0.6234
+   },
+   "directional": {
+    "n": 58,
+    "hits": 10,
+    "misses": 8,
+    "neutral": 40,
+    "accNonNeutral": 0.5556
+   },
+   "retail": {
+    "net": 0.5863,
+    "trades": 58,
+    "pf": 1.168,
+    "mdd": 0.8921,
+    "expectancy": 0.0101
+   },
+   "gross": {
+    "net": 1.3609
+   },
+   "pessimistic": {
+    "net": -0.1879
+   },
+   "thirds": [
+    0.0021,
+    0.006,
+    0.0236
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": true,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": true,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "m2-minus-structure": {
+   "label": "A? — V1 without the structure evidence group",
+   "coverage": {
+    "bars": 154,
+    "signals": 31,
+    "abstained": 123,
+    "abstentionRate": 0.7987
+   },
+   "directional": {
+    "n": 31,
+    "hits": 5,
+    "misses": 4,
+    "neutral": 22,
+    "accNonNeutral": 0.5556
+   },
+   "retail": {
+    "net": 0.1298,
+    "trades": 31,
+    "pf": 1.075,
+    "mdd": 0.7621,
+    "expectancy": 0.0042
+   },
+   "gross": {
+    "net": 0.5437
+   },
+   "pessimistic": {
+    "net": -0.2836
+   },
+   "thirds": [
+    0.0404,
+    0.0214,
+    -0.0611
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": true,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "m2-minus-ma": {
+   "label": "A? — V1 without the ma evidence group",
+   "coverage": {
+    "bars": 154,
+    "signals": 66,
+    "abstained": 88,
+    "abstentionRate": 0.5714
+   },
+   "directional": {
+    "n": 66,
+    "hits": 12,
+    "misses": 8,
+    "neutral": 46,
+    "accNonNeutral": 0.6
+   },
+   "retail": {
+    "net": 0.4117,
+    "trades": 66,
+    "pf": 1.112,
+    "mdd": 0.902,
+    "expectancy": 0.0062
+   },
+   "gross": {
+    "net": 1.2917
+   },
+   "pessimistic": {
+    "net": -0.4672
+   },
+   "thirds": [
+    -0.021,
+    -0.0086,
+    0.0483
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": true,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "m2-minus-rsi-extreme": {
+   "label": "A? — V1 without the rsi-extreme evidence group",
+   "coverage": {
+    "bars": 154,
+    "signals": 49,
+    "abstained": 105,
+    "abstentionRate": 0.6818
+   },
+   "directional": {
+    "n": 49,
+    "hits": 9,
+    "misses": 7,
+    "neutral": 33,
+    "accNonNeutral": 0.5625
+   },
+   "retail": {
+    "net": 0.6314,
+    "trades": 49,
+    "pf": 1.225,
+    "mdd": 0.6549,
+    "expectancy": 0.0129
+   },
+   "gross": {
+    "net": 1.2833
+   },
+   "pessimistic": {
+    "net": -0.0197
+   },
+   "thirds": [
+    -0.0273,
+    0.0222,
+    0.048
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": true,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "m2-minus-zones-breakout": {
+   "label": "A? — V1 without the zones-breakout evidence group",
+   "coverage": {
+    "bars": 154,
+    "signals": 51,
+    "abstained": 103,
+    "abstentionRate": 0.6688
+   },
+   "directional": {
+    "n": 51,
+    "hits": 9,
+    "misses": 9,
+    "neutral": 33,
+    "accNonNeutral": 0.5
+   },
+   "retail": {
+    "net": -0.7884,
+    "trades": 51,
+    "pf": 0.79,
+    "mdd": 0.9624,
+    "expectancy": -0.0155
+   },
+   "gross": {
+    "net": -0.1088
+   },
+   "pessimistic": {
+    "net": -1.4672
+   },
+   "thirds": [
+    -0.0437,
+    0.0298,
+    -0.0325
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": false,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  "m2-minus-momentum": {
+   "label": "A? — V1 without the momentum evidence group",
+   "coverage": {
+    "bars": 154,
+    "signals": 60,
+    "abstained": 94,
+    "abstentionRate": 0.6104
+   },
+   "directional": {
+    "n": 60,
+    "hits": 11,
+    "misses": 10,
+    "neutral": 39,
+    "accNonNeutral": 0.5238
+   },
+   "retail": {
+    "net": 0.3842,
+    "trades": 60,
+    "pf": 1.099,
+    "mdd": 1.2479,
+    "expectancy": 0.0064
+   },
+   "gross": {
+    "net": 1.1833
+   },
+   "pessimistic": {
+    "net": -0.4144
+   },
+   "thirds": [
+    -0.0531,
+    0.0325,
+    0.0398
+   ],
+   "beatsAlwaysUp": true,
+   "beatsMajority": false,
+   "beatsBuyHoldNet": true,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  }
+ },
+ "acceptance": "NO VALIDATED EDGE",
+ "untouched": {
+  "GBPUSD=X": {
+   "bars": 12352,
+   "forecasts": 154,
+   "candidates": {
+    "m2-engine-v1": {
+     "signals": 45,
+     "acc": 0.4211,
+     "retailNet": -0.7359,
+     "pessimisticNet": -1.2429,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "ma-cross": {
+     "signals": 154,
+     "acc": 0.4286,
+     "retailNet": -4.7235,
+     "pessimisticNet": -6.4619,
+     "gates": false,
+     "failed": [
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "momentum": {
+     "signals": 154,
+     "acc": 0.4821,
+     "retailNet": -0.7433,
+     "pessimisticNet": -2.4817,
+     "gates": false,
+     "failed": [
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "trend-vol": {
+     "signals": 63,
+     "acc": 0.4167,
+     "retailNet": -2.3283,
+     "pessimisticNet": -3.0413,
+     "gates": false,
+     "failed": [
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-structure": {
+     "signals": 27,
+     "acc": 0.6667,
+     "retailNet": -0.0893,
+     "pessimisticNet": -0.3945,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-ma": {
+     "signals": 59,
+     "acc": 0.5652,
+     "retailNet": 0.259,
+     "pessimisticNet": -0.406,
+     "gates": false,
+     "failed": [
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-rsi-extreme": {
+     "signals": 45,
+     "acc": 0.4211,
+     "retailNet": -0.7359,
+     "pessimisticNet": -1.2429,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-zones-breakout": {
+     "signals": 51,
+     "acc": 0.4118,
+     "retailNet": -1.0614,
+     "pessimisticNet": -1.6346,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-momentum": {
+     "signals": 47,
+     "acc": 0.4737,
+     "retailNet": -0.7733,
+     "pessimisticNet": -1.3034,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    }
+   }
+  },
+  "JPY=X": {
+   "bars": 12264,
+   "forecasts": 153,
+   "candidates": {
+    "m2-engine-v1": {
+     "signals": 51,
+     "acc": 0.5,
+     "retailNet": 1.7132,
+     "pessimisticNet": 1.7081,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines"
+     ]
+    },
+    "ma-cross": {
+     "signals": 153,
+     "acc": 0.4507,
+     "retailNet": 0.2482,
+     "pessimisticNet": 0.2329,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines",
+      "G5_stability"
+     ]
+    },
+    "momentum": {
+     "signals": 153,
+     "acc": 0.4648,
+     "retailNet": 3.6454,
+     "pessimisticNet": 3.6301,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines",
+      "G5_stability"
+     ]
+    },
+    "trend-vol": {
+     "signals": 66,
+     "acc": 0.3529,
+     "retailNet": -2.8615,
+     "pessimisticNet": -2.8681,
+     "gates": false,
+     "failed": [
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-structure": {
+     "signals": 18,
+     "acc": 0.2222,
+     "retailNet": -0.944,
+     "pessimisticNet": -0.9458,
+     "gates": false,
+     "failed": [
+      "G1_sample",
+      "G2_netPositive",
+      "G4_beatsBaselines",
+      "G5_stability",
+      "G6_robustCost"
+     ]
+    },
+    "m2-minus-ma": {
+     "signals": 66,
+     "acc": 0.5,
+     "retailNet": 2.0362,
+     "pessimisticNet": 2.0296,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines"
+     ]
+    },
+    "m2-minus-rsi-extreme": {
+     "signals": 51,
+     "acc": 0.5,
+     "retailNet": 1.7132,
+     "pessimisticNet": 1.7081,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines"
+     ]
+    },
+    "m2-minus-zones-breakout": {
+     "signals": 58,
+     "acc": 0.5,
+     "retailNet": 2.3538,
+     "pessimisticNet": 2.348,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines",
+      "G5_stability"
+     ]
+    },
+    "m2-minus-momentum": {
+     "signals": 63,
+     "acc": 0.5417,
+     "retailNet": 1.8463,
+     "pessimisticNet": 1.84,
+     "gates": false,
+     "failed": [
+      "G4_beatsBaselines",
+      "G5_stability"
+     ]
+    }
+   }
+  }
+ },
+ "experimentLog": [
+  {
+   "step": "data",
+   "symbol": "EURUSD=X",
+   "bars": 12350,
+   "first": "2024-12-24T20:00:00.000Z",
+   "last": "2026-12-24T20:56:08.000Z"
+  },
+  {
+   "step": "validation-window",
+   "gridStart": 9880,
+   "forecasts": 154,
+   "label": "M3 test window — previously viewed"
+  },
+  {
+   "step": "candidate",
+   "key": "m2-engine-v1",
+   "signals": 49,
+   "acc": 0.5625,
+   "retailNet": 0.6314,
+   "pessimisticNet": -0.0197,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "ma-cross",
+   "signals": 154,
+   "acc": 0.5,
+   "retailNet": -1.4816,
+   "pessimisticNet": -3.5353,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "momentum",
+   "signals": 154,
+   "acc": 0.4545,
+   "retailNet": -3.329,
+   "pessimisticNet": -5.3827,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "trend-vol",
+   "signals": 58,
+   "acc": 0.5556,
+   "retailNet": 0.5863,
+   "pessimisticNet": -0.1879,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": true,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "m2-minus-structure",
+   "signals": 31,
+   "acc": 0.5556,
+   "retailNet": 0.1298,
+   "pessimisticNet": -0.2836,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "m2-minus-ma",
+   "signals": 66,
+   "acc": 0.6,
+   "retailNet": 0.4117,
+   "pessimisticNet": -0.4672,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "m2-minus-rsi-extreme",
+   "signals": 49,
+   "acc": 0.5625,
+   "retailNet": 0.6314,
+   "pessimisticNet": -0.0197,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": true,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "m2-minus-zones-breakout",
+   "signals": 51,
+   "acc": 0.5,
+   "retailNet": -0.7884,
+   "pessimisticNet": -1.4672,
+   "gates": {
+    "G1_sample": false,
+    "G2_netPositive": false,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G1_sample",
+     "G2_netPositive",
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "candidate",
+   "key": "m2-minus-momentum",
+   "signals": 60,
+   "acc": 0.5238,
+   "retailNet": 0.3842,
+   "pessimisticNet": -0.4144,
+   "gates": {
+    "G1_sample": true,
+    "G2_netPositive": true,
+    "G3_drawdown": true,
+    "G4_beatsBaselines": false,
+    "G5_stability": false,
+    "G6_robustCost": false,
+    "passed": false,
+    "failed": [
+     "G4_beatsBaselines",
+     "G5_stability",
+     "G6_robustCost"
+    ]
+   }
+  },
+  {
+   "step": "untouched",
+   "symbol": "GBPUSD=X",
+   "bars": 12352,
+   "forecasts": 154,
+   "passCount": 0
+  },
+  {
+   "step": "untouched",
+   "symbol": "JPY=X",
+   "bars": 12264,
+   "forecasts": 153,
+   "passCount": 0
+  }
+ ],
+ "limitations": [
+  "The validation window is the M3 test window — previously viewed data; treated as validation, not final holdout.",
+  "EUR/USD labels are ~60% neutral (band ±0.15% over 8 bars) — small non-neutral samples per candidate.",
+  "Cost scenarios are documented assumptions (no bid/ask data on the keyless feed), not executable-profit measurements.",
+  "Entry at next-bar open assumes the open is tradable; weekend gaps and thin opens are not modelled.",
+  "One timeframe (1h) and one holding horizon (8 bars); regime/volatility filter uses ATR% median over 60 prior bars."
+ ]
+}

@@ -123,7 +123,17 @@ if (fs.existsSync(SDK) && fs.existsSync(path.join(__dirname, '..', 'assets', 'm1
   t('real AAPL screenshot through /api/analyze handler: full proposal + ledger append', async () => {
     const { handleAnalyze } = require('../server');
     const img = fs.readFileSync(path.join(__dirname, '..', 'assets', 'm1-screenshot.png')).toString('base64');
-    const out = await handleAnalyze({ imageBase64: img, confirmed: { instrument: 'AAPL', timeframe: 'H1', chartTime: '', horizon: 'intraday', intent: 'entry', existingPosition: 'none' }, intent: 'entry' });
+    const req = { imageBase64: img, confirmed: { instrument: 'AAPL', timeframe: 'H1', chartTime: '', horizon: 'intraday', intent: 'entry', existingPosition: 'none' }, intent: 'entry' };
+    let out = await handleAnalyze(req);
+    // M3 §1 gate: the vision read may disagree with the confirmed instrument (e.g. the model
+    // reads a different instrument from this asset image). If it blocks, the acknowledgement
+    // re-send path is exercised — both outcomes preserve the original extraction separately.
+    if (out.status === 'confirm-instrument') {
+      assert.ok(out.gate && out.gate.findings.length >= 1, 'blocked path must carry the finding');
+      out = await handleAnalyze({ ...req, instrumentAck: true });
+      assert.strictEqual(out.status, 'ok', 'acknowledged mismatch must proceed');
+      assert.ok(out.extraction, 'original extraction preserved on the record');
+    }
     assert.strictEqual(out.status, 'ok');
     assert.ok(out.proposal && ['BUY', 'SELL', 'WAIT'].includes(out.proposal.action));
     assert.ok(out.proposal.riskGuardian.checks.length >= 9);

@@ -1,6 +1,6 @@
 # MONEYPULATOR
 
-**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2) and a forecast-validation & calibration layer (M3) on top of the M1 screenshot-analysis pipeline.**
+**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2), forecast validation & calibration (M3) and strategy research with edge validation (M4) on top of the M1 screenshot-analysis pipeline.**
 
 Two distinct modes, labelled everywhere in the UI:
 
@@ -92,7 +92,13 @@ What M3 added (full detail in `docs/M3_REPORT.md`):
 - **Probability calibration** (`lib/calibrate.js`): sigmoid and isotonic (sample-gated) mappings from evidence score to P(close above reference at expiry); Brier/log-loss/reliability bands; a documented out-of-sample display gate with a minimum Brier margin so a noise-level "pass" cannot enable percentages.
 - **Decision-quality dashboard** (`/api/quality`, the M3 tab): forward observations strictly separated from backtests and synthetic tests; regime/volatility/instrument/horizon breakdowns with small-sample warnings; WAIT frequency; missing and ambiguous outcomes; deterioration flag reported without auto-retraining.
 
-**Honest M3 findings (real data, recorded not hidden):** on real EUR/USD 1h history the M2 committed strategy accuracy was **0.44 vs MA-cross 0.77** (n=58 vs 155) — the strategy **does not beat simple baselines** on this data; calibration gates **did not pass** the display margin on this sample (sigmoid Brier 0.2506 vs base-rate 0.2508 — noise-level), so **no calibrated percentages are displayed** and the evidence score remains explicitly uncalibrated. These are research findings, not performance claims.
+**Honest M3 findings (real data, recorded not hidden; CORRECTED IN M4):** the M3 baseline comparison contained a scoring bug — on rows where the engine WAITed, signal baselines were accidentally credited with the **realized outcome itself** (a label leak), inflating ma-cross/momentum to a claimed 0.7705. The M4 audit proved the leak on a minimal fixture and real data, fixed it, and produced the corrected matched-sample table: **momentum 0.5902, majority-class 0.5246, always-up 0.4754, M2 engine committed 0.5625, ma-cross 0.4426** (155 test rows, own predictions, neutral reported separately — see `docs/M4_REPORT.md` and `exports/m4-forecasts-eurusd-1h.json`). The engine still does not beat the best baseline. Calibration gates **did not pass** the display margin (sigmoid Brier 0.2506 vs base-rate 0.2508 — noise-level), so **no calibrated percentages are displayed** and the evidence score remains explicitly uncalibrated. These are research findings, not performance claims.
+
+## M4 — strategy research & edge validation
+
+`lib/strategy-lab.js` + `scripts/run-m4-lab.js`: **9 predeclared candidates** (the M2 strategy frozen as V1, MA-cross, momentum, MA-cross + ATR% volatility filter, and five V1 ablations removing one evidence group each), all rules documented before evaluation. Execution model: **entry at the NEXT bar's open** after the signal, time-boxed 8-bar exit, three documented cost scenarios (gross / retail 1.0 pip + 0.5 slippage / pessimistic 2.0 + 1.0 — assumptions, not executable-profit claims). Predeclared acceptance gates (sample ≥40 committed, net>0 retail AND pessimistic, maxDD<10, beat all baselines + buy&hold, positive expectancy in each time-third).
+
+**Result: NO VALIDATED EDGE.** Zero of nine candidates passed the gates on the validation window (the previously-viewed M3 test window, labelled as such), and **zero of nine on the genuinely untouched GBPUSD=X and JPY=X checks** (evaluated once, after gates were frozen). Best corrected direction (momentum 0.5902) is net-negative after realistic costs; the volatility filter helps MA-cross (−1.48% → +0.59% retail) but fails cost-robustness; S/R zones + breakout are the most valuable evidence group (removing them hurts V1 most). Forward paper observation continues via the M3 ledger; final validation is pending fresh data. Full results, experiment log and per-forecast exports: `docs/M4_REPORT.md`, `exports/m4-strategy-lab-results.json`, `exports/m4-strategy-lab-rows.json`.
 
 ## M1 — real-data screenshot analysis (superseded by M2 pipeline, preserved)
 
@@ -111,11 +117,13 @@ node scripts/test-engine.js    # synthetic engine test suite (Node, no DOM neede
 node tests/m1.test.js           # M1 unit tests: schema, scenarios, reconciliation, provider failures
 node tests/m2.test.js           # M2 deterministic suite: TA no-look-ahead, guardian vetoes, ledger, engine (fixtures, no network)
 node tests/m3.test.js           # M3 deterministic suite: forecast specs, outcome states, idempotence, splits, baselines, calibration (fixtures, no network)
+node tests/m4.test.js           # M4 deterministic suite: baseline-leak regressions, matched timestamps, execution timing, costs, gates (fixtures, no network)
 node tests/integration-m2.test.js # M2 integration: live providers + full real-screenshot pipeline (network required)
 node tests/integration-m3.test.js # M3 integration: real Yahoo history, live lab + calibration, server endpoints, live ledger evaluation (network required)
+node scripts/run-m4-lab.js      # M4 strategy research lab on real history (network; writes exports/)
 ```
 
-Latest results (2026-12-24, M3): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/m3.test.js` **48/48**, `tests/integration-m2.test.js` **11/11**, `tests/integration-m3.test.js` **10/10**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). Exit codes verified nonzero on failure. Fixture tests need no network; integration tests need network (no credentials — all providers keyless or honestly unconfigured).
+Latest results (2026-12-24, M4): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/m3.test.js` **48/48**, `tests/m4.test.js` **23/23**, `tests/integration-m2.test.js` **11/11**, `tests/integration-m3.test.js` **10/10**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). Exit codes captured with `node X > out; echo $?` — genuinely nonzero on failure (three real failures were caught and fixed during M4 development). Fixture tests need no network; integration tests need network (no credentials — all providers keyless or honestly unconfigured).
 
 M2 (2026-12-24): all suites passed 23/23, 53/53, 11/11 (superseded by the M3 line above). The async test runner is genuinely awaited — verified with a deliberately failing async test (nonzero exit) before shipping.
 
