@@ -1,13 +1,13 @@
 # MONEYPULATOR
 
-**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, plus a real-data screenshot analysis pipeline (M1).**
+**Advanced Trading Intelligence — research & paper-trading platform with a JARVIS voice interface, a real-data market-intelligence engine (M2) on top of the M1 screenshot-analysis pipeline.**
 
 Two distinct modes, labelled everywhere in the UI:
 
-- **SCREENSHOT ANALYSIS (M1)** — *real providers*: real vision extraction, real ECB FX rates, real news index (when available). Run `node server.js` and open `http://localhost:8824`.
+- **SCREENSHOT ANALYSIS (M2 · MARKET INTELLIGENCE)** — *real providers*: vision extraction + actual multi-timeframe OHLCV candles (Yahoo chart v8, keyless) + ECB daily reference + GDELT news (when available) + evidence-based trade proposals with an independent Risk Guardian and an append-only decision ledger. Run `node server.js` and open `http://localhost:8824`.
 - **COMMAND DECK (SYNTHETIC)** — the original offline demo: generated market, paper account, risk guardian, validation lab. Figures there are synthetic test results, **not real performance**.
 
-Open `index.html` in any browser for the synthetic demo (no build, no server, no keys). For M1 real-data analysis, start the backend: `node server.js` (needs the z-ai SDK path; see `docs/M1_REPORT.md`).
+Open `index.html` in any browser for the synthetic demo (no build, no server, no keys). For real-data analysis, start the backend: `node server.js` (needs the z-ai SDK path; see `docs/M2_REPORT.md`).
 
 ![UI style: HUD command deck](assets/screenshot.png)
 
@@ -55,7 +55,27 @@ Vendored libraries (offline, MIT): Chart.js 4.4.4, anime.js 3.2.2, Howler 2.2.4 
 
 The built-in demo runs on a **generated synthetic market**. Within it, the equal-weight benchmark returns **+13%** while the strategy (risk-limited, long-only, cost-aware) returns **+3.98%** with max drawdown **−23.7%** — and the promotion gates correctly return **HOLD — GATES NOT MET**. These numbers demonstrate engine behaviour on test data only; they are **not** evidence of real-market profitability. Additionally, the strategy's walk-forward currently uses fixed model scores (no periodic retraining), and the ensemble's `pUp` is a sigmoid of the aggregate score — labelled as an uncalibrated score, not a validated probability. Calibration measurement exists in the lab; calibrated forecasting is deferred to M2 per the Phase 2 directive.
 
-## M1 — real-data screenshot analysis
+## M2 — market intelligence & evidence-based proposals
+
+Run the backend and use the first tab:
+
+```bash
+node server.js            # http://localhost:8824 — serves the frontend + provider APIs + ledger
+```
+
+Flow: upload/paste/**camera-capture** a chart screenshot → real vision extraction (unknowns preserved, never invented) → confirm/correct instrument, timeframe + **trading intent** (holding horizon, outlook vs entry proposal, existing position, risk budget only when sizing) → analysis. What the engine does with REAL data:
+
+- **Multi-timeframe market truth** (Yahoo chart v8, keyless — unofficial, delay unverified, labelled): 5m/15m/1h/1d native candles, **4h aggregated from 60m and labelled**; quotes with exchange/timezone; explicit live/delayed/reference/synthetic classification; missing data never fabricated.
+- **Technical analysis from actual candles** (`lib/ta.js`, point-in-time, no look-ahead): swings with confirmation indices, HH/HL–LH/LL structure, support/resistance zones, breakouts & failed breakouts, MA/RSI/ATR/momentum, trending-vs-ranging (Kaufman ER), volume confirmation where reported, distances to levels in ATR units.
+- **Screenshot-vs-feed reconciliation**: instrument identity, currency and price type verified **BEFORE** any numeric comparison — an AAPL chart is never numerically compared with an FX rate.
+- **Market context**: GDELT headlines deduplicated, each with publisher/publication/retrieval times; economic-calendar unavailability stated explicitly (no keyless source).
+- **Evidence-based proposal**: BUY/SELL/**WAIT**/INSUFFICIENT DATA with supporting & opposing evidence, confirmation and invalidation conditions, candidate entry/stop/target **only when data-supported**, uncalibrated evidence-strength score (explicitly NOT a probability — no percentages anywhere).
+- **Independent Risk Guardian** (9 deterministic checks) can force WAIT or veto (staleness, conflicting evidence, unsupported horizon, entry sanity, risk budget).
+- **Append-only decision ledger** (`data/ledger.jsonl`): every proposal — including WAIT and vetoed ones — stored with its original inputs; outcome evaluation uses only candles strictly after the analysis timestamp; unresolved outcomes stay labelled.
+
+Provider selection, probe evidence, env vars, test results, demo records and known limitations: `docs/M2_REPORT.md`.
+
+## M1 — real-data screenshot analysis (superseded by M2 pipeline, preserved)
 
 Run the backend and use the first tab:
 
@@ -69,8 +89,12 @@ Flow: upload/paste a chart screenshot → real vision extraction (structured, wi
 
 ```bash
 node scripts/test-engine.js    # synthetic engine test suite (Node, no DOM needed)
-node tests/m1.test.js           # M1 unit tests: schema, scenarios, staleness, provider failures
+node tests/m1.test.js           # M1 unit tests: schema, scenarios, reconciliation, provider failures
+node tests/m2.test.js           # M2 deterministic suite: TA no-look-ahead, guardian vetoes, ledger, engine (fixtures, no network)
+node tests/integration-m2.test.js # M2 integration: live providers + full real-screenshot pipeline (network required)
 ```
+
+M2 (2026-12-24): `tests/m1.test.js` **23/23**, `tests/m2.test.js` **53/53**, `tests/integration-m2.test.js` **11/11**, `scripts/test-engine.js` all pass (determinism REPRODUCIBLE). The async test runner is genuinely awaited — verified with a deliberately failing async test (nonzero exit) before shipping.
 
 Engine tests verify: market generation, point-in-time features, ensemble output, fills/rejections/abstentions, accounting invariants (equity = cash + Σ qty·mark), kill-switch veto, walk-forward stats, calibration, and deterministic replay.
 

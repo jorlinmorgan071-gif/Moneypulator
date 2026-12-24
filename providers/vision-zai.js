@@ -13,11 +13,12 @@ const PROMPT = `You are a precise chart-reading assistant for a trading research
 Analyze this chart screenshot and return STRICT JSON only (no markdown, no commentary) with this shape:
 {
   "instrument": "symbol as printed, e.g. EUR/USD or EURUSD — or null if unreadable",
-  "platform": "broker/exchange name if visible (e.g. FxPro, TradingView) — or null",
+  "platform": "broker/exchange name if visible (e.g. FxPro, TradingView, MetaTrader, OANDA) — or null",
   "timeframe": "visible timeframe (M5, H1, D1...) — or null",
   "chartTime": "date/time shown in the chart — or null",
   "latestPrice": "last visible price as a number — or null if not clearly legible",
   "candleType": "candles|line|bars|area — or null",
+  "latestCandleForming": true if the rightmost candle looks still forming (no closing level visible) — false otherwise — or null if not identifiable",
   "indicators": ["visible indicator names, e.g. RSI, MA(20) — empty if none legible"],
   "trend": "up|down|range|null per visible structure",
   "levels": [{"type": "support|resistance|trendline", "value": number-or-null, "note": "short description"}],
@@ -30,9 +31,10 @@ Analyze this chart screenshot and return STRICT JSON only (no markdown, no comme
 }
 Rules:
 - Mark anything not clearly legible as null — do NOT guess values.
-- Patterns (double top, flag, breakout, order block...) must be kind "hypothesis", never "fact".
+- Patterns (double top, flag, breakout, order block, liquidity sweep...) must be kind "hypothesis", never "fact".
 - Do not infer order flow, hidden liquidity, news, or off-screen history.
 - "levels" only where visibly drawn or clearly repeated touches.
+- "platform": read the broker/exchange branding if legible (FxPro, TradingView, MetaTrader 4/5, etc.).
 Return only the JSON object.`;
 
 function extractJSON(text) {

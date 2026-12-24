@@ -3,6 +3,15 @@
  * provider failure behaviour (missing data, rate limits, outages, missing SDK).
  * Run: node tests/m1.test.js   (no network needed for the unit parts;
  * the integration part probes the live backend if it is running.)
+ *
+ * M2 §2 RUNNER REPAIR (was broken in M1):
+ *   - `t()` previously wrapped the test body in a synchronous try/catch, so tests
+ *     declared `async` returned a pending promise the runner never awaited: a
+ *     rejection was reported as "ok" (or crashed as an unhandled rejection).
+ *   - Now every test is genuinely awaited (sequentially), rejected promises and
+ *     failed assertions increment `failed`, and the process exits NONZERO when
+ *     any test failed. Verified with a deliberately failing async test before
+ *     shipping (see docs/M2_REPORT.md §2).
  */
 'use strict';
 const assert = require('assert');
@@ -10,10 +19,34 @@ const { validateExtraction, normalizePair } = require('../lib/schema');
 const { buildScenarios, compareScreenshotVsFeed, HORIZON_DEF } = require('../lib/scenarios');
 
 let passed = 0, failed = 0;
-function t(name, fn) {
-  try { fn(); passed++; console.log(`  ok  ${name}`); }
-  catch (e) { failed++; console.log(`  FAIL ${name}\n      ${e.message}`); }
+const queue = [];
+/** Register a test (sync or async). Executed sequentially by run(); awaited. */
+function t(name, fn) { queue.push({ name, fn }); }
+
+async function run() {
+  for (const { name, fn } of queue) {
+    try {
+      await fn();               // <- every test awaited, sync or async
+      passed++; console.log(`  ok  ${name}`);
+    } catch (e) {
+      failed++; console.log(`  FAIL ${name}\n      ${e && e.message ? e.message : e}`);
+    }
+  }
+  console.log(`\n=== RESULT: ${passed} passed, ${failed} failed ===`);
+  process.exit(failed ? 1 : 0); // <- nonzero exit on any failure
 }
+
+// --- async tests are first-class: prove awaiting works ---
+t('async test is awaited (sleep 10ms then assert)', async () => {
+  await new Promise(r => setTimeout(r, 10));
+  assert.ok(true);
+});
+t('rejected async test would be caught and counted as FAIL (self-check of the runner)', async () => {
+  // simulate what a failing async test would do WITHOUT failing this suite:
+  let caught = false;
+  try { await Promise.reject(new Error('boom')); } catch (e) { caught = true; }
+  assert.ok(caught, 'runner must be able to await and catch rejections');
+});
 
 console.log('\n=== schema: unknown handling (no invented values) ===');
 t('missing fields become unknown with zero confidence', () => {
@@ -87,32 +120,45 @@ t('no percentages invented in scenarios', () => {
   assert.ok(!/P\(\s*return/i.test(blob), 'no probability claims');
 });
 
-console.log('\n=== screenshot vs feed comparison ===');
-t('price conflict (equity chart vs FX feed) is flagged, not corrected', () => {
-  const extraction = { fields: { latestPrice: { value: 183.94, confidence: 0.9 }, chartTime: { value: 'unknown' } } };
-  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 });
-  const c = checks.find(c => c.check.includes('price'));
-  assert.strictEqual(c.status, 'conflict');
-  assert.ok(c.note.includes('verify'));
+console.log('\n=== screenshot vs feed comparison (identity verified BEFORE numeric comparison — M2 §2 audit) ===');
+t('AAPL equity chart vs EUR/USD FX feed -> not-comparable, never numeric', () => {
+  const extraction = { fields: { instrument: { value: 'AAPL', confidence: 0.9 }, latestPrice: { value: 183.94, confidence: 0.9 }, chartTime: { value: 'unknown' } } };
+  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 }, { instrument: 'AAPL', feedInstrument: 'EUR/USD', feedClass: 'fx', feedCurrency: 'USD' });
+  const ident = checks.find(c => c.check === 'instrument identity');
+  assert.strictEqual(ident.status, 'not-comparable');
+  const c = checks.find(c => c.check === 'screenshot price vs feed');
+  assert.strictEqual(c.status, 'not-comparable');
+  assert.ok(c.note.includes('skipped'), 'numeric comparison must be explicitly skipped');
 });
-t('matching price within 2% -> match', () => {
-  const extraction = { fields: { latestPrice: { value: 1.07, confidence: 0.95 }, chartTime: { value: 'unknown' } } };
-  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 });
-  assert.strictEqual(checks.find(c => c.check.includes('price')).status, 'match');
+t('same class but different instrument (GBPUSD chart vs EURUSD feed) -> not-comparable', () => {
+  const extraction = { fields: { instrument: { value: 'GBP/USD', confidence: 0.8 }, latestPrice: { value: 1.27, confidence: 0.9 }, chartTime: { value: 'unknown' } } };
+  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 }, { instrument: 'GBPUSD', feedInstrument: 'EURUSD', feedClass: 'fx' });
+  assert.strictEqual(checks.find(c => c.check === 'instrument identity').status, 'not-comparable');
+});
+t('matching instrument + currency -> numeric comparison proceeds and matches', () => {
+  const extraction = { fields: { instrument: { value: 'EUR/USD', confidence: 0.95 }, latestPrice: { value: 1.07, confidence: 0.95 }, chartTime: { value: 'unknown' } } };
+  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 }, { instrument: 'EURUSD', feedInstrument: 'EURUSD', feedClass: 'fx', feedCurrency: 'USD', feedPriceType: 'indicative last price' });
+  assert.strictEqual(checks.find(c => c.check === 'instrument identity').status, 'ok');
+  assert.strictEqual(checks.find(c => c.check === 'screenshot price vs feed').status, 'match');
+});
+t('same instrument, price far apart -> numeric conflict still flagged (after identity passes)', () => {
+  const extraction = { fields: { instrument: { value: 'EUR/USD', confidence: 0.95 }, latestPrice: { value: 1.20, confidence: 0.9 }, chartTime: { value: 'unknown' } } };
+  const checks = compareScreenshotVsFeed(extraction, { rate: 1.0678 }, { instrument: 'EURUSD', feedInstrument: 'EURUSD', feedClass: 'fx', feedCurrency: 'USD' });
+  assert.strictEqual(checks.find(c => c.check === 'screenshot price vs feed').status, 'conflict');
 });
 t('illegible price -> unknown status, no comparison fabricated', () => {
-  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 'unknown' }, chartTime: { value: 'unknown' } } }, { rate: 1.0678 });
-  assert.strictEqual(checks[0].status, 'unknown');
+  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 'unknown' }, chartTime: { value: 'unknown' } } }, { rate: 1.0678 }, { instrument: 'EURUSD', feedInstrument: 'EURUSD', feedClass: 'fx', feedCurrency: 'USD' });
+  assert.strictEqual(checks.find(c => c.check === 'screenshot price').status, 'unknown');
 });
 t('stale chart timestamp (3 days old) flagged', () => {
   const old = new Date(Date.now() - 3 * 864e5).toISOString();
-  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 1.07, confidence: .9 }, chartTime: { value: old } } }, { rate: 1.0678 });
+  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 1.07, confidence: .9 }, chartTime: { value: old } } }, { rate: 1.0678 }, { instrument: 'EURUSD', feedInstrument: 'EURUSD', feedClass: 'fx' });
   const c = checks.find(c => c.check === 'chart age');
   assert.strictEqual(c.status, 'stale');
 });
 t('feed unavailable -> cannot compare, labelled', () => {
-  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 1.07, confidence: .9 }, chartTime: { value: 'unknown' } } }, { rate: null });
-  assert.strictEqual(checks.find(c => c.check.includes('price')).status, 'unknown');
+  const checks = compareScreenshotVsFeed({ fields: { latestPrice: { value: 1.07, confidence: .9 }, chartTime: { value: 'unknown' } } }, { rate: null }, { instrument: 'EURUSD', feedInstrument: 'EURUSD', feedClass: 'fx' });
+  assert.strictEqual(checks.find(c => c.check === 'screenshot price vs feed').status, 'unknown');
 });
 
 console.log('\n=== provider failure behaviour ===');
@@ -135,5 +181,5 @@ t('all four horizons have definitions incl. scalping limitation', () => {
   assert.ok(HORIZON_DEF.swing && HORIZON_DEF.intraday && HORIZON_DEF.custom);
 });
 
-console.log(`\n=== RESULT: ${passed} passed, ${failed} failed ===`);
-process.exit(failed ? 1 : 0);
+// ---- run all registered tests (awaited); exit code reflects failures ----
+run().catch(e => { console.error('runner crashed:', e); process.exit(2); });

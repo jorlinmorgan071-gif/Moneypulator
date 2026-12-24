@@ -14,7 +14,7 @@ MP.M1 = (() => {
     step: 'upload',          // upload -> extract -> confirm -> analysis
     image: null,             // {dataUrl, name, size, type}
     extraction: null,
-    confirmed: { instrument: '', timeframe: '', chartTime: '', horizon: 'swing', intent: 'general' },
+    confirmed: { instrument: '', timeframe: '', chartTime: '', horizon: 'swing', intent: 'outlook', existingPosition: 'none', riskBudgetPct: '' },
     analysis: null,
     backendDown: false,
     records: JSON.parse(localStorage.getItem('mp_m1_records') || '[]'),
@@ -22,6 +22,7 @@ MP.M1 = (() => {
 
   const $ = s => document.querySelector(s);
   const el = id => document.getElementById(id);
+  const esc0 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------------- image intake ----------------
   const MAX_MB = 8;
@@ -93,18 +94,19 @@ MP.M1 = (() => {
     state.analysis = d;
     state.step = 'analysis';
     render();
+    if (d.status === 'need-input') { /* rendered inside the confirm step below */ }
     if (d.status === 'ok') persistRecord(d);
   }
 
   function persistRecord(d) {
     const rec = {
-      id: 'A' + Date.now().toString(36),
+      id: d.ledger?.id || ('A' + Date.now().toString(36)),
       at: new Date().toISOString(),
-      pair: d.pair, horizon: d.request?.horizon, intent: d.request?.intent,
-      verdict: d.scenarios?.verdict,
+      pair: d.instrument?.display || d.pair, horizon: d.request?.horizon, intent: d.request?.intent,
+      verdict: d.proposal?.action || d.scenarios?.verdict,
       asOf: d.market?.asOf, rate: d.market?.rate,
       visionModel: d.vision?.model || 'z-ai createVision',
-      sources: [d.market?.lineage?.latest?.source, d.news?.lineage?.source].filter(Boolean),
+      sources: ['yahoo-chart-v8 (primary market)', d.market?.lineage?.reference?.source, d.news?.lineage?.source].filter(Boolean),
     };
     state.records.unshift(rec);
     if (state.records.length > 50) state.records.pop();
@@ -133,6 +135,17 @@ MP.M1 = (() => {
     ['m1StepUpload', 'm1StepExtract', 'm1StepConfirm', 'm1StepAnalysis'].forEach(id => el(id) && (el(id).hidden = true));
     const map = { upload: 'm1StepUpload', extracting: 'm1StepExtract', confirm: 'm1StepConfirm', analyzing: 'm1StepExtract', analysis: 'm1StepAnalysis' };
     el(map[state.step]).hidden = false;
+    // a need-input response returns to the confirm step with the questions shown
+    if (state.step === 'analysis' && state.analysis?.status === 'need-input') {
+      el('m1StepAnalysis').hidden = true;
+      el('m1StepConfirm').hidden = false;
+      const ni = el('m1NeedInput');
+      ni.hidden = false;
+      ni.innerHTML = '<b>MONEYPULATOR needs a bit more before a proposal:</b><ul>' +
+        (state.analysis.questions || []).map(q => `<li>${q.question}</li>`).join('') + '</ul>';
+      renderConfirm();
+      return;
+    }
 
     // preview thumb
     const pv = el('m1Preview');
@@ -144,7 +157,7 @@ MP.M1 = (() => {
       el('m1Remove').onclick = () => { state.image = null; state.extraction = null; state.analysis = null; state.step = 'upload'; render(); };
       el('m1AnalyzeStart').disabled = false;
     } else {
-      pv.innerHTML = '<div class="m1-drop-note">No image yet — upload, drag & drop, or paste (Ctrl/⌘+V) a chart screenshot.</div>';
+      pv.innerHTML = '<div class="m1-drop-note">No image yet — upload, drag & drop, paste (Ctrl/⌘+V) or camera-capture a chart screenshot.</div>';
       el('m1AnalyzeStart').disabled = true;
     }
 
@@ -180,6 +193,9 @@ MP.M1 = (() => {
     el('m1Time').value = state.confirmed.chartTime;
     el('m1Horizon').value = state.confirmed.horizon;
     el('m1Intent').value = state.confirmed.intent;
+    if (el('m1Position')) el('m1Position').value = state.confirmed.existingPosition || 'none';
+    if (el('m1Risk')) el('m1Risk').value = state.confirmed.riskBudgetPct ?? '';
+    if (el('m1RiskRow')) el('m1RiskRow').hidden = (state.confirmed.intent !== 'entry-sizing');
   }
 
   function lineageRow(l, name) {
@@ -198,18 +214,25 @@ MP.M1 = (() => {
     const box = el('m1AnalysisBody');
 
     if (state.backendDown || d.status === 'backend-down') {
-      box.innerHTML = `<div class="m1-unavail"><b>Backend unavailable.</b> The M1 analysis backend is not running at this origin (start it with <code>node server.js</code>).
+      box.innerHTML = `<div class="m1-unavail"><b>Backend unavailable.</b> The M2 analysis backend is not running at this origin (start it with <code>node server.js</code>).
         <br>No analysis is shown rather than a fabricated one. The synthetic demo (other tabs) keeps working offline.</div>`;
       return;
     }
     if (d.status === 'vision-unavailable') {
-      box.innerHTML = `<div class="m1-unavail"><b>Vision provider unavailable.</b> ${d.vision?.error || ''}<br>Extraction was NOT produced from a mock — fix provider config (see docs/M1_REPORT.md) and retry.</div>`;
+      box.innerHTML = `<div class="m1-unavail"><b>Vision provider unavailable.</b> ${d.vision?.error || ''}<br>Extraction was NOT produced from a mock — fix provider config (see docs/M2_REPORT.md) and retry.</div>`;
+      return;
+    }
+    if (['need-input', 'unsupported-instrument', 'insufficient-data'].includes(d.status)) {
+      box.innerHTML = `<div class="m1-unavail"><b>${d.status === 'need-input' ? 'Missing information' : d.status === 'unsupported-instrument' ? 'Unsupported instrument' : 'Insufficient data'}.</b> ${esc0(d.note || d.error || '')}${d.status === 'need-input' ? '<ul>' + (d.questions || []).map(q => `<li>${q.question}</li>`).join('') + '</ul>' : ''}</div>`;
       return;
     }
     if (d.status !== 'ok') {
       box.innerHTML = `<div class="m1-unavail"><b>Analysis failed.</b> ${d.error || d.status}</div>`;
       return;
     }
+
+    // M2 response with a full proposal -> the M2 renderer owns the layout
+    if (d.proposal && window.MP.M2) { MP.M2.renderAnalysis(d, box); return; }
 
     const checks = (d.checks || []).map(c => `<div class="m1-row"><span>${c.check}</span><span class="m1-tag ${c.status === 'ok' || c.status === 'match' ? '' : c.status === 'unknown' ? 'm1-tag-unk' : 'm1-tag-bad'}">${c.status.toUpperCase()}</span></div>
       <div class="m1-row m1-sub"><span></span><span class="m1-muted">${c.note}</span></div>`).join('');
@@ -266,8 +289,11 @@ MP.M1 = (() => {
         chartTime: el('m1Time').value.trim(),
         horizon: el('m1Horizon').value,
         intent: el('m1Intent').value,
+        existingPosition: el('m1Position') ? el('m1Position').value : 'none',
+        riskBudgetPct: el('m1Risk') && el('m1Risk').value ? Number(el('m1Risk').value) : null,
       };
-      if (!state.confirmed.instrument) { el('m1ConfirmErr').textContent = 'Instrument is required — the extraction could not read it. Enter it manually (e.g. EURUSD).'; el('m1ConfirmErr').hidden = false; return; }
+      const ni = el('m1NeedInput'); if (ni) ni.hidden = true;
+      if (!state.confirmed.instrument) { el('m1ConfirmErr').textContent = 'Instrument is required — the extraction could not read it. Enter it manually (e.g. EURUSD or AAPL).'; el('m1ConfirmErr').hidden = false; return; }
       el('m1ConfirmErr').hidden = true;
       runAnalysis();
     });
@@ -277,13 +303,19 @@ MP.M1 = (() => {
     el('m1DeleteRecords').addEventListener('click', deleteRecords);
     render();
     renderRecords();
-    // health probe
+    // health probe (M2 providers)
     fetch('/api/health').then(r => r.json()).then(h => {
-      el('m1Health').innerHTML = `backend: <span class="m1-tag">UP</span> · vision: <span class="m1-tag ${h.providers?.vision?.available ? '' : 'm1-tag-unk'}">${h.providers?.vision?.available ? 'CONFIGURED' : 'MISSING SDK'}</span>`;
+      const p = h.providers || {};
+      const st = (o, ok) => `<span class="m1-tag ${ok ? '' : 'm1-tag-unk'}">${ok ? 'UP' : 'OFF'}</span>`;
+      el('m1Health').innerHTML = `backend: ${st(p.vision, p.vision?.available)} · market: ${tag0(p.market?.name)} ${p.marketFallback?.available ? `· fallback: ${tag0(p.marketFallback.name)}` : '· fallback: not configured (explicit)'} · calendar: ${p.calendar?.available ? 'up' : 'unavailable (stated)'} · execution: NONE`;
+      function tag0(x) { return `<span class="m1-tag">${x}</span>`; }
     }).catch(() => {
       el('m1Health').innerHTML = `backend: <span class="m1-tag m1-tag-bad">OFFLINE</span> — start with <code>node server.js</code>; analysis tab will show an explicit unavailable state`;
     });
   }
 
-  return { init, state };
+  /** used by js/m2.js (camera capture input) */
+  function handleExternalFile(f) { handleFile(f); }
+
+  return { init, state, handleExternalFile };
 })();

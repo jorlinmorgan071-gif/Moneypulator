@@ -340,7 +340,8 @@ window.MP = window.MP || {};
     el('muteChk').addEventListener('change', e => { app.muted = e.target.checked; if (e.target.checked) MP.Voice.stopSpeaking(); });
 
     initJarvis();
-    if (MP.M1 && MP.M1.init) MP.M1.init();   // M1 screenshot-analysis pipeline
+    if (MP.M2 && MP.M2.init) MP.M2.init();   // M2: ledger panel, intent form, camera capture
+    if (MP.M1 && MP.M1.init) MP.M1.init();   // M1 screenshot-analysis pipeline (M2 renderer takes over for M2 responses)
     addLog('Command deck live (synthetic mode). Ask JARVIS or advance the session.', 'info');
   }
 

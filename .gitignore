@@ -5,3 +5,6 @@ node_modules/
 __pycache__/
 .env
 *.local
+# M2 runtime data — the decision ledger is local runtime state (demo records are
+# reproduced in docs/M2_REPORT.md; the file itself is deployment-local, not source)
+data/
