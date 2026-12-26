@@ -1,16 +1,16 @@
 {
- "recordedAt": "2026-12-24T21:21:59.912Z",
+ "recordedAt": "2026-12-26T13:26:33.409Z",
  "run": "deterministic fixtures (no network)",
  "lifecycle": {
   "guardianDecision": "allow",
   "order": {
-   "id": "ORD-20261224212159-ed9a",
+   "id": "ORD-20261220100000-qvn3",
    "status": "filled",
    "side": "long",
-   "units": 10000,
+   "units": 9000,
    "stop": 1.075,
    "target": 1.09,
-   "plannedRisk": 50
+   "plannedRiskMoney": 45
   },
   "sizing": {
    "ok": true,
@@ -20,47 +20,70 @@
    "pipSize": 0.0001
   },
   "fill": {
-   "id": "ORD-20261224212159-ed9a",
+   "id": "ORD-20261220100000-qvn3",
+   "rawFillPrice": 1.0802,
    "fillPrice": 1.0803,
-   "candleT": 1797764400000
+   "candleT": 1797764400000,
+   "actualRiskMoney": 47.7,
+   "actualRiskPct": 0.477
   },
   "close": {
-   "orderId": "ORD-20261224212159-ed9a",
+   "orderId": "ORD-20261220100000-qvn3",
    "instrument": "EURUSD",
    "side": "long",
-   "units": 10000,
-   "entry": 1.0803,
-   "exit": 1.0899,
-   "grossPnl": 96,
-   "netPnl": 96,
+   "units": 9000,
+   "rawEntry": 1.0802,
+   "executedEntry": 1.0803,
+   "rawExit": 1.09,
+   "executedExit": 1.0899,
+   "grossMarketPnl": 88.2,
+   "spreadCost": 0.9,
+   "slippageCost": 0.9,
    "commission": 0,
+   "netPnlQuote": 86.4,
+   "quoteCcy": "USD",
+   "netPnl": 86.4,
+   "accountCcy": "USD",
+   "conversionFactor": 1,
+   "plannedRiskMoney": 47.7,
+   "plannedRiskPct": 0.477,
+   "remainingRisk": null,
    "openedAt": "2026-12-20T11:00:00.000Z",
    "closedAt": "2026-12-20T12:00:00.000Z",
    "scenario": "retail",
-   "note": "target touched — simulated exit at target (net of assumed costs)",
+   "note": "target touched — simulated exit at target",
    "ambiguous": false,
-   "costBasis": "simulated fill at next-candle open 1.0802 +/- assumed costs (retail) — NOT an executable price"
+   "manual": false,
+   "costBasis": "simulated fill at next-candle open 1.0802 + per-side costs (retail) — NOT an executable price",
+   "reconciliationDelta": 0
   },
-  "equityAfter": 10096,
+  "equityAfter": 10086.4,
   "accountingInvariant": true,
   "performance": {
    "trades": 1,
    "wins": 1,
    "losses": 0,
    "startingCapital": 10000,
-   "equity": 10096,
-   "netReturnPct": 0.96,
-   "netPnl": 96,
-   "grossPnl": 96,
-   "costsPct": null,
+   "equity": 10086.4,
+   "valuation": "exact",
+   "netReturnPct": 0.864,
+   "netPnl": 86.4,
+   "grossMarketPnl": 88.2,
+   "costs": {
+    "spread": 0.9,
+    "slippage": 0.9,
+    "commission": 0,
+    "total": 1.8
+   },
    "winRate": 1,
-   "avgWin": 96,
+   "avgWin": 86.4,
    "avgLoss": null,
-   "expectancy": 96,
+   "expectancy": 86.4,
    "profitFactor": "inf",
    "maxDrawdown": 0,
    "ambiguousClosures": 0,
    "costScenario": "retail",
+   "legacyTrades": 0,
    "note": "SIMULATED TRADES ONLY — separate from forward observations, backtests and synthetic tests; costs are assumed scenarios, not measurements"
   }
  },
@@ -73,27 +96,40 @@
    "target": 1.1
   },
   "guardianDecision": "veto",
-  "forcedReason": "Paper Risk Guardian veto: P1 planned risk per trade; P4 max aggregate planned risk",
+  "forcedReason": "Paper Risk Guardian veto (submit): P1 planned risk per trade (recomputed); P4 max aggregate planned risk (positions + pending); BP buying power",
   "nothingSubmitted": true,
   "note": "the veto fired BEFORE any order existed — the explanation layer cannot override it"
  },
  "ambiguousResolution": {
   "trade": {
-   "orderId": "ORD-20261224212159-qrq6",
+   "orderId": "ORD-20261220100000-2fx9",
    "instrument": "EURUSD",
    "side": "long",
-   "units": 10000,
-   "entry": 1.0803,
-   "exit": 1.0749,
-   "grossPnl": -54,
-   "netPnl": -54,
+   "units": 9000,
+   "rawEntry": 1.0802,
+   "executedEntry": 1.0803,
+   "rawExit": 1.075,
+   "executedExit": 1.0749,
+   "grossMarketPnl": -46.8,
+   "spreadCost": 0.9,
+   "slippageCost": 0.9,
    "commission": 0,
+   "netPnlQuote": -48.6,
+   "quoteCcy": "USD",
+   "netPnl": -48.6,
+   "accountCcy": "USD",
+   "conversionFactor": 1,
+   "plannedRiskMoney": 47.7,
+   "plannedRiskPct": 0.477,
+   "remainingRisk": null,
    "openedAt": "2026-12-20T11:00:00.000Z",
    "closedAt": "2026-12-20T12:00:00.000Z",
    "scenario": "retail",
    "note": "AMBIGUOUS candle: stop and target both touched intrabar, order unknowable — CONSERVATIVE stop resolution",
    "ambiguous": true,
-   "costBasis": "simulated fill at next-candle open 1.0802 +/- assumed costs (retail) — NOT an executable price"
+   "manual": false,
+   "costBasis": "simulated fill at next-candle open 1.0802 + per-side costs (retail) — NOT an executable price",
+   "reconciliationDelta": 0
   },
   "rule": "stop and target in ONE candle -> conservative STOP resolution, ambiguity recorded (never auto-awarded to the target)"
  },
@@ -101,28 +137,28 @@
   "file": "/home/z/my-project/moneypulator/data/forward-observations.jsonl",
   "records": [
    {
-    "id": "M5-20261224212159-zusv",
+    "id": "M5-20261226132633-oq8t",
     "strategyId": "m2-engine-v1",
     "action": "SELL",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261224212159-c7ic",
+    "id": "M5-20261226132633-z99a",
     "strategyId": "momentum-v1",
     "action": "BUY",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261224212159-9swd",
+    "id": "M5-20261226132633-mg0v",
     "strategyId": "ma-cross-v1",
     "action": "BUY",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261224212159-yos3",
+    "id": "M5-20261226132633-9g3t",
     "strategyId": "majority-v1",
     "action": "BUY",
     "referencePrice": 1.08,
@@ -131,25 +167,25 @@
   ],
   "evaluated": [
    {
-    "ref": "M5-20261224212159-zusv",
+    "ref": "M5-20261226132633-oq8t",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": false
    },
    {
-    "ref": "M5-20261224212159-c7ic",
+    "ref": "M5-20261226132633-z99a",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true
    },
    {
-    "ref": "M5-20261224212159-9swd",
+    "ref": "M5-20261226132633-mg0v",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true
    },
    {
-    "ref": "M5-20261224212159-yos3",
+    "ref": "M5-20261226132633-9g3t",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true

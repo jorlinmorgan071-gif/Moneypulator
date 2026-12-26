@@ -40,36 +40,41 @@ function mkCandles({ bars, slope = 0, base = 1.08, t0, stepMs = 3600e3 }) {
 }
 
 // ---------------------------------------------------- 1) full trade lifecycle
-const { state } = portfolio.load('demo-lifecycle', { strategyId: 'manual-demo', startingCapital: 10000 });
+const RUN = 'run' + Date.now().toString(36);   // unique per run: reproducible demo, no state bleeding between runs
+const { state } = portfolio.load(`demo-lifecycle-${RUN}`, { strategyId: 'manual-demo', startingCapital: 10000 });
+// M5.1: risk-sized units capped to buying power (no leverage): 0.5% risk = $50 => 10,000 units,
+// but 10,000 * 1.08 = $10,800 > $10,000 BP -> cap at 9,000 units (risk $45.1 = 0.45%)
 const sizing = portfolio.sizePosition({ equity: 10000, riskPct: 0.5, entry: 1.08, stop: 1.075, instrument: 'EURUSD' });
+const units = Math.min(sizing.units, 9000);
 const review = paperGuardian.review({
-  side: 'long', instrument: 'EURUSD', units: sizing.units, stop: 1.075, target: 1.09,
-  plannedRiskPct: 0.5, equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
-  dailyPlannedLossPct: 0, quoteAgeMinutes: 2, emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+  side: 'long', instrument: 'EURUSD', units, entry: 1.08, stop: 1.075, target: 1.09,
+  equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
+  dailyLoss: state.dailyLoss, quoteAgeMinutes: 2, buyingPower: 10000,
+  emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
 });
-const submit = portfolio.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: sizing.units, entryRef: 1.08, stop: 1.075, target: 1.09, plannedRisk: sizing.riskAmount }, { now: t0 });
+const submit = portfolio.submitOrder(state, { instrument: 'EURUSD', side: 'long', units, entryRef: 1.08, stop: 1.075, target: 1.09, plannedRiskMoney: 45, plannedRiskPct: 0.45 }, { now: t0 });
 const fillCandles = [
   { t: t0 + 3600e3, o: 1.0802, h: 1.0806, l: 1.0799, c: 1.0804 },      // fill bar (next open after decision)
   { t: t0 + 7200e3, o: 1.0805, h: 1.0907, l: 1.0803, c: 1.0895 },      // target touched intrabar
 ];
-const fills = portfolio.fillOrders(state, [fillCandles[0]], { now: t0 + 3600e3 });
-const closes = portfolio.checkPositions(state, fillCandles, { now: t0 + 7200e3 });
+const fills = portfolio.fillOrders(state, { EURUSD: [fillCandles[0]] }, { now: t0 + 3600e3 });
+const closes = portfolio.checkPositions(state, { EURUSD: fillCandles }, { now: t0 + 7200e3 });
 demo.lifecycle = {
   guardianDecision: review.decision,
-  order: { id: submit.order.id, status: submit.order.status, side: 'long', units: sizing.units, stop: 1.075, target: 1.09, plannedRisk: sizing.riskAmount },
+  order: { id: submit.order.id, status: submit.order.status, side: 'long', units, stop: 1.075, target: 1.09, plannedRiskMoney: 45 },
   sizing,
   fill: fills.filled[0],
   close: closes.closed[0],
-  equityAfter: portfolio.equity(state),
-  accountingInvariant: Math.abs(portfolio.equity(state) - (10000 + closes.closed[0].netPnl)) < 0.01,
+  equityAfter: portfolio.equity(state).value,
+  accountingInvariant: Math.abs(portfolio.equity(state).value - (10000 + closes.closed[0].netPnl)) < 0.01,
   performance: portfolio.performance(state),
 };
 
 // ---------------------------------------------------- 2) guardian-rejected order
 const rej = paperGuardian.review({
-  side: 'long', instrument: 'EURUSD', units: 40000, stop: 1.06, target: 1.10,
-  plannedRiskPct: 2, equity: 10000, openPositions: [], pendingOrders: [], dailyPlannedLossPct: 0,
-  quoteAgeMinutes: 2, emergencyPause: { active: false }, circuitBreaker: { triggered: false },
+  side: 'long', instrument: 'EURUSD', units: 40000, entry: 1.08, stop: 1.06, target: 1.10,
+  equity: 10000, openPositions: [], pendingOrders: [], dailyLoss: {},
+  quoteAgeMinutes: 2, buyingPower: 10000, emergencyPause: { active: false }, circuitBreaker: { triggered: false },
 });
 demo.rejectedOrder = {
   requested: { side: 'long', units: 40000, plannedRiskPct: 2, stop: 1.06, target: 1.10 },
@@ -79,14 +84,14 @@ demo.rejectedOrder = {
 };
 
 // ---------------------------------------------------- 3) ambiguous candle resolution
-const { state: amb } = portfolio.load('demo-ambiguous', { strategyId: 'manual-demo', startingCapital: 10000 });
-portfolio.submitOrder(amb, { instrument: 'EURUSD', side: 'long', units: 10000, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 });
+const { state: amb } = portfolio.load(`demo-ambiguous-${RUN}`, { strategyId: 'manual-demo', startingCapital: 10000 });
+portfolio.submitOrder(amb, { instrument: 'EURUSD', side: 'long', units: 9000, entryRef: 1.08, stop: 1.075, target: 1.09, plannedRiskMoney: 45 }, { now: t0 });
 const ambCandles = [
   { t: t0 + 3600e3, o: 1.0802, h: 1.0802, l: 1.0802, c: 1.0802 },
   { t: t0 + 7200e3, o: 1.0801, h: 1.091, l: 1.074, c: 1.085 },   // stop AND target both touched
 ];
-portfolio.fillOrders(amb, [ambCandles[0]], { now: t0 + 3600e3 });
-const ambClose = portfolio.checkPositions(amb, ambCandles, { now: t0 + 7200e3 });
+portfolio.fillOrders(amb, { EURUSD: [ambCandles[0]] }, { now: t0 + 3600e3 });
+const ambClose = portfolio.checkPositions(amb, { EURUSD: ambCandles }, { now: t0 + 7200e3 });
 demo.ambiguousResolution = { trade: ambClose.closed[0], rule: 'stop and target in ONE candle -> conservative STOP resolution, ambiguity recorded (never auto-awarded to the target)' };
 
 // ---------------------------------------------------- 4) forward observations (append-only)
@@ -124,7 +129,7 @@ const evalCandles = mkCandles({ bars: 10, slope: 0.0009, base: 1.08, t0: t0 + 36
 
   fs.writeFileSync(OUT, JSON.stringify({ ...demo, note: 'DETERMINISTIC DEMO — fixture data only; no predictive accuracy or profitability is claimed from this demonstration' }, null, 1));
   console.log('== M5 DEMO (deterministic fixtures) ==');
-  console.log(`lifecycle: guardian ${demo.lifecycle.guardianDecision} -> order ${demo.lifecycle.order.status} -> filled @ ${demo.lifecycle.fill.fillPrice} -> closed ${demo.lifecycle.close.grossPnl > 0 ? 'PROFIT' : 'LOSS'} ${demo.lifecycle.close.netPnl} -> equity ${demo.lifecycle.equityAfter} (invariant: ${demo.lifecycle.accountingInvariant})`);
+  console.log(`lifecycle: guardian ${demo.lifecycle.guardianDecision} -> order ${demo.lifecycle.order.status} -> filled @ ${demo.lifecycle.fill.fillPrice} (raw ${demo.lifecycle.fill.rawFillPrice}) -> closed ${demo.lifecycle.close.grossMarketPnl > 0 ? 'PROFIT' : 'LOSS'} gross ${demo.lifecycle.close.grossMarketPnl} net ${demo.lifecycle.close.netPnl} (spread ${demo.lifecycle.close.spreadCost}, slip ${demo.lifecycle.close.slippageCost}) -> equity ${demo.lifecycle.equityAfter} (invariant: ${demo.lifecycle.accountingInvariant})`);
   console.log(`rejected: ${demo.rejectedOrder.guardianDecision} — ${demo.rejectedOrder.forcedReason}`);
   console.log(`ambiguous candle: ${demo.ambiguousResolution.trade.ambiguous ? 'AMBIGUOUS -> conservative stop' : 'clean'} (net ${demo.ambiguousResolution.trade.netPnl})`);
   console.log(`forward: ${observations.length} observations recorded; evaluated ${evaluated.length}; second run appended ${reRun.length} (idempotent)`);

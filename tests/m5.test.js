@@ -72,7 +72,7 @@ console.log('\n=== §3 account accounting & sizing ===');
 t('fresh account: cash = starting capital; equity invariant cash + mark = equity', () => {
   const { state } = P.load('acc-1', { strategyId: 'test', startingCapital: 10000 });
   assert.strictEqual(state.cash, 10000);
-  assert.strictEqual(P.equity(state), 10000);
+  assert.strictEqual(P.equity(state).value, 10000);
   assert.deepStrictEqual(state.positions, []);
 });
 t('sizing: units = riskAmount / stopDistance; documented risk/stop values', () => {
@@ -97,18 +97,18 @@ t('NO FUTURE-DATA FILL: order never fills on the decision candle — only candle
   P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 1000, entryRef: 1.08, stop: 1.075, target: 1.095 }, { now: t0 });
   // candle EXACTLY at decision time (t == t0) must NOT fill
   const same = [{ t: t0, o: 1.079, h: 1.08, l: 1.078, c: 1.0795 }];
-  const r1 = P.fillOrders(state, same, { now: t0 + 1000 });
+  const r1 = P.fillOrders(state, { EURUSD: same }, { now: t0 + 1000 });
   assert.strictEqual(r1.filled.length, 0, 'candle at decision time must not fill');
   assert.strictEqual(state.pendingOrders[0].status, 'pending');
   // first candle AFTER fills at its OPEN
   const next = [{ t: t0 + 3600e3, o: 1.0805, h: 1.09, l: 1.078, c: 1.085 }];
-  const r2 = P.fillOrders(state, next, { now: t0 + 3600e3 });
+  const r2 = P.fillOrders(state, { EURUSD: next }, { now: t0 + 3600e3 });
   assert.strictEqual(r2.filled.length, 1);
   assert.strictEqual(state.positions[0].openedMs, t0 + 3600e3, 'filled at the next eligible candle');
   // fill price is the next candle OPEN +/- simulated costs — NOT the decision close 1.08
   const pip = 0.0001;
   const expected = +(1.0805 + (1.0 / 2 + 0.5) * pip).toFixed(6);   // retail: half-spread + slippage
-  assert.ok(Math.abs(state.positions[0].entry - expected) < 1e-9, `entry ${state.positions[0].entry} = next open 1.0805 + costs, not the decision price`);
+  assert.ok(Math.abs(state.positions[0].executedEntry - expected) < 1e-9, `entry ${state.positions[0].executedEntry} = next open 1.0805 + costs, not the decision price`);
 });
 t('missing/partial data: no eligible candle -> stays PENDING, never filled on fabricated data', () => {
   const { state } = P.load('acc-3', { strategyId: 'test', startingCapital: 10000 });
@@ -128,9 +128,9 @@ t('DUPLICATE FILL PREVENTION: fillOrders twice -> second pass is a no-op (idempo
   const { state } = P.load('acc-5', { strategyId: 'test', startingCapital: 10000 });
   P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 1000, entryRef: 1.08, stop: 1.075, target: 1.095 }, { now: t0 });
   const candles = mkCandles({ bars: 5, base: 1.08, t0: t0 + 3600e3 });
-  const r1 = P.fillOrders(state, candles, { now: t0 + 2 * 3600e3 });
+  const r1 = P.fillOrders(state, { EURUSD: candles }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(r1.filled.length, 1);
-  const r2 = P.fillOrders(state, candles, { now: t0 + 3 * 3600e3 });
+  const r2 = P.fillOrders(state, { EURUSD: candles }, { now: t0 + 3 * 3600e3 });
   assert.strictEqual(r2.filled.length, 0, 'an already-filled order must never fill again (retry/restart)');
   assert.strictEqual(state.positions.length, 1);
 });
@@ -138,13 +138,13 @@ t('restart recovery: reload mid-flight state from disk — positions, orders and
   const { state } = P.load('acc-6', { strategyId: 'test', startingCapital: 10000 });
   P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 1000, entryRef: 1.08, stop: 1.075, target: 1.095 }, { now: t0 });
   const candles = mkCandles({ bars: 3, base: 1.08, t0: t0 + 3600e3 });
-  P.fillOrders(state, candles, { now: t0 + 2 * 3600e3 });
+  P.fillOrders(state, { EURUSD: candles }, { now: t0 + 2 * 3600e3 });
   const cashAfterFill = state.cash;
   const { state: reloaded } = P.load('acc-6', { strategyId: 'test', startingCapital: 10000 });
   assert.strictEqual(reloaded.cash, cashAfterFill, 'cash recovered');
   assert.strictEqual(reloaded.positions.length, 1, 'open position recovered');
   assert.strictEqual(reloaded.positions[0].orderId, state.positions[0].orderId, 'order identity recovered');
-  assert.ok(Math.abs(reloaded.positions[0].entry - state.positions[0].entry) < 1e-12);
+  assert.ok(Math.abs(reloaded.positions[0].executedEntry - state.positions[0].executedEntry) < 1e-12);
 });
 t('corrupted state file -> labelled recovery (fresh capital), never fabricated history', () => {
   const f = path.join(PDIR, 'acc-corrupt.json');
@@ -158,68 +158,69 @@ t('corrupted state file -> labelled recovery (fresh capital), never fabricated h
 console.log('\n=== §4 long/short P/L, fees, costs ===');
 t('LONG lifecycle: target hit -> net P/L positive; equity = start + net (accounting invariant)', () => {
   const { state } = P.load('li-1', { strategyId: 'test', startingCapital: 10000 });
-  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 10000, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 });
+  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 9000, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 });
   const candles = [
     { t: t0 + 3600e3, o: 1.0802, h: 1.0802, l: 1.0802, c: 1.0802 },      // fill candle
     { t: t0 + 2 * 3600e3, o: 1.0803, h: 1.0902, l: 1.0803, c: 1.0899 },  // target touched
   ];
-  P.fillOrders(state, [candles[0]], { now: t0 + 3600e3 });
-  const { closed } = P.checkPositions(state, candles, { now: t0 + 2 * 3600e3 });
+  P.fillOrders(state, { EURUSD: [candles[0]] }, { now: t0 + 3600e3 });
+  const { closed } = P.checkPositions(state, { EURUSD: candles }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(closed.length, 1);
   const tr = closed[0];
   assert.strictEqual(tr.side, 'long');
   // gross = (exit - entry) * units with exit = target - exitCosts; entry = fill + entryCosts
-  assert.ok(tr.grossPnl > 0, `long target trade must be net positive (got ${tr.grossPnl})`);
-  assert.ok(Math.abs(P.equity(state) - (10000 + tr.netPnl)) < 0.01, `equity invariant: ${P.equity(state)} = 10000 + ${tr.netPnl}`);
+  assert.ok(tr.grossMarketPnl > 0, `long target trade must be net positive (got ${tr.grossMarketPnl})`);
+  assert.ok(Math.abs(P.equity(state).value - (10000 + tr.netPnl)) < 0.01, `equity invariant: ${P.equity(state).value} = 10000 + ${tr.netPnl}`);
   assert.ok(/target/.test(tr.note));
 });
 t('SHORT lifecycle: stop hit -> net loss booked; equity invariant holds', () => {
   const { state } = P.load('li-2', { strategyId: 'test', startingCapital: 10000 });
-  P.submitOrder(state, { instrument: 'EURUSD', side: 'short', units: 10000, entryRef: 1.08, stop: 1.085, target: 1.07 }, { now: t0 });
+  P.submitOrder(state, { instrument: 'EURUSD', side: 'short', units: 9000, entryRef: 1.08, stop: 1.085, target: 1.07 }, { now: t0 });
   const candles = [
     { t: t0 + 3600e3, o: 1.0798, h: 1.0798, l: 1.0798, c: 1.0798 },
     { t: t0 + 2 * 3600e3, o: 1.0801, h: 1.0851, l: 1.0801, c: 1.0848 },  // stop touched
   ];
-  P.fillOrders(state, [candles[0]], { now: t0 + 3600e3 });
-  const { closed } = P.checkPositions(state, candles, { now: t0 + 2 * 3600e3 });
+  P.fillOrders(state, { EURUSD: [candles[0]] }, { now: t0 + 3600e3 });
+  const { closed } = P.checkPositions(state, { EURUSD: candles }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(closed.length, 1);
   const tr = closed[0];
-  assert.ok(tr.grossPnl < 0, 'short stop trade must be a loss');
+  assert.ok(tr.grossMarketPnl < 0, 'short stop trade must be a loss');
   assert.ok(/stop/.test(tr.note));
-  assert.ok(Math.abs(P.equity(state) - (10000 + tr.netPnl)) < 0.01);
+  assert.ok(Math.abs(P.equity(state).value - (10000 + tr.netPnl)) < 0.01);
 });
 t('fees/slippage: gross scenario has zero cost; retail entry price worse than mid open by half-spread+slippage', () => {
   const pip = 0.0001;
-  const retailEntry = P.simFillPrice('long', 1.08, 'retail', pip);
-  const grossEntry = P.simFillPrice('long', 1.08, 'gross', pip);
+  const retailEntry = P.execPrice('long', 1.08, 'retail', pip);
+  const grossEntry = P.execPrice('long', 1.08, 'gross', pip);
   assert.strictEqual(grossEntry, 1.08, 'gross scenario fills at the raw price');
   assert.ok(retailEntry > 1.08 && Math.abs(retailEntry - (1.08 + (0.5 + 0.5) * pip)) < 1e-9, 'retail long pays half-spread + slippage');
-  const pessEntry = P.simFillPrice('long', 1.08, 'pessimistic', pip);
+  const pessEntry = P.execPrice('long', 1.08, 'pessimistic', pip);
   assert.ok(pessEntry > retailEntry, 'pessimistic costs exceed retail');
 });
 t('GAP THROUGH STOP: candle opens beyond the stop -> filled at the open (worse than planned), conservatively', () => {
   const { state } = P.load('li-3', { strategyId: 'test', startingCapital: 10000 });
-  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 10000, entryRef: 1.08, stop: 1.075, target: 1.10 }, { now: t0 });
+  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 9000, entryRef: 1.08, stop: 1.075, target: 1.10 }, { now: t0 });
   const fill = { t: t0 + 3600e3, o: 1.0802, h: 1.0802, l: 1.0802, c: 1.0802 };
-  P.fillOrders(state, [fill], { now: t0 + 3600e3 });
+  P.fillOrders(state, { EURUSD: [fill] }, { now: t0 + 3600e3 });
   const gap = { t: t0 + 2 * 3600e3, o: 1.06, h: 1.062, l: 1.058, c: 1.06 };    // gap down THROUGH the stop
-  const { closed } = P.checkPositions(state, [fill, gap], { now: t0 + 2 * 3600e3 });
+  const { closed } = P.checkPositions(state, { EURUSD: [fill, gap] }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(closed.length, 1);
   assert.ok(/gap through stop/.test(closed[0].note), 'gap-through is labelled');
   // loss is worse than the planned stop distance (filled at the open 1.06, not the stop 1.075)
-  assert.ok(closed[0].grossPnl < -(1.075 - 1.0802) * 10000, 'gap fill must be WORSE than the stop plan');
+  assert.ok(closed[0].grossMarketPnl < -(1.075 - 1.0802) * 9000, 'gap fill must be WORSE than the stop plan');
+  assert.strictEqual(closed[0].rawExit, 1.06, 'exit at the gap open');
 });
 t('AMBIGUOUS candle: stop AND target in one candle -> conservative STOP resolution, ambiguity recorded', () => {
   const { state } = P.load('li-4', { strategyId: 'test', startingCapital: 10000 });
-  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 10000, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 });
+  P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 9000, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 });
   const fill = { t: t0 + 3600e3, o: 1.0802, h: 1.0802, l: 1.0802, c: 1.0802 };
-  P.fillOrders(state, [fill], { now: t0 + 3600e3 });
+  P.fillOrders(state, { EURUSD: [fill] }, { now: t0 + 3600e3 });
   const both = { t: t0 + 2 * 3600e3, o: 1.0801, h: 1.091, l: 1.074, c: 1.085 };   // touches BOTH
-  const { closed } = P.checkPositions(state, [fill, both], { now: t0 + 2 * 3600e3 });
+  const { closed } = P.checkPositions(state, { EURUSD: [fill, both] }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(closed.length, 1);
   assert.strictEqual(closed[0].ambiguous, true, 'ambiguity flag set');
   assert.ok(/AMBIGUOUS/.test(closed[0].note), 'note explains the conservative rule');
-  assert.ok(closed[0].grossPnl < 0, 'resolved to the STOP (a loss), never the target');
+  assert.ok(closed[0].grossMarketPnl < 0, 'resolved to the STOP (a loss), never the target');
 });
 
 // ==================================================== §5 risk guardian
@@ -228,26 +229,27 @@ t('FULL TRADE LIFECYCLE (reproducible): allow -> submit -> pending -> fill -> ta
   // one deterministic lifecycle end-to-end, exactly as the directive requires
   const { state } = P.load('life-1', { strategyId: 'test', startingCapital: 10000 });
   const fresh = { price: 1.08, ageMinutes: 2 };
-  const sz = P.sizePosition({ equity: 10000, riskPct: 0.5, entry: 1.08, stop: 1.075, instrument: 'EURUSD' });
+  // M5.1: units sized to fit buying power (9000 < 10000/1.08) — guardian mandatory fields
   const review = paperGuardian.review({
-    side: 'long', instrument: 'EURUSD', units: sz.units, stop: 1.075, target: 1.09,
-    plannedRiskPct: 0.5, equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
-    dailyPlannedLossPct: 0, quoteAgeMinutes: fresh.ageMinutes, emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+    side: 'long', instrument: 'EURUSD', units: 9000, entry: 1.08, stop: 1.075, target: 1.09,
+    equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
+    dailyLoss: state.dailyLoss, quoteAgeMinutes: fresh.ageMinutes, buyingPower: 10000,
+    emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
   });
   assert.strictEqual(review.decision, 'allow', 'guardian clears a well-formed small-risk order');
-  const sub = P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: sz.units, entryRef: 1.08, stop: 1.075, target: 1.09, plannedRisk: sz.riskAmount }, { now: t0 });
+  const sub = P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 9000, entryRef: 1.08, stop: 1.075, target: 1.09, plannedRiskMoney: 45, plannedRiskPct: 0.45 }, { now: t0 });
   assert.ok(sub.ok && sub.order.status === 'pending', 'order starts pending — never fills at the decision price');
   const candles = [
     { t: t0 + 3600e3, o: 1.0802, h: 1.0802, l: 1.0802, c: 1.0802 },
     { t: t0 + 2 * 3600e3, o: 1.0804, h: 1.0905, l: 1.0804, c: 1.089 },
   ];
-  const f = P.fillOrders(state, [candles[0]], { now: t0 + 3600e3 });
+  const f = P.fillOrders(state, { EURUSD: [candles[0]] }, { now: t0 + 3600e3 });
   assert.strictEqual(f.filled.length, 1, 'filled at next candle open');
-  const { closed } = P.checkPositions(state, candles, { now: t0 + 2 * 3600e3 });
+  const { closed } = P.checkPositions(state, { EURUSD: candles }, { now: t0 + 2 * 3600e3 });
   assert.strictEqual(closed.length, 1);
   const tr = closed[0];
-  assert.ok(tr.grossPnl > 0);
-  assert.ok(Math.abs(P.equity(state) - (10000 + tr.netPnl)) < 0.01, 'accounting invariant after the lifecycle');
+  assert.ok(tr.grossMarketPnl > 0);
+  assert.ok(Math.abs(P.equity(state).value - (10000 + tr.netPnl)) < 0.01, 'accounting invariant after the lifecycle');
   const perf = P.performance(state);
   assert.strictEqual(perf.trades, 1);
   assert.strictEqual(perf.wins, 1);
@@ -256,18 +258,19 @@ t('FULL TRADE LIFECYCLE (reproducible): allow -> submit -> pending -> fill -> ta
 t('REJECTED TRADE (reproducible): oversized risk -> guardian veto BEFORE any order exists', () => {
   const { state } = P.load('rej-1', { strategyId: 'test', startingCapital: 10000 });
   const review = paperGuardian.review({
-    side: 'long', instrument: 'EURUSD', units: 40000, stop: 1.06, target: 1.10,
-    plannedRiskPct: 2, equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
-    dailyPlannedLossPct: 0, quoteAgeMinutes: 2, emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+    side: 'long', instrument: 'EURUSD', units: 40000, entry: 1.08, stop: 1.06, target: 1.10,
+    equity: 10000, openPositions: state.positions, pendingOrders: state.pendingOrders,
+    dailyLoss: state.dailyLoss, quoteAgeMinutes: 2, buyingPower: 10000,
+    emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
   });
   assert.strictEqual(review.decision, 'veto');
-  assert.ok(review.forcedReason.includes('P1'), 'planned-risk veto fired');
+  assert.ok(review.forcedReason.includes('P1'), `planned-risk veto fired: ${review.forcedReason}`);
   assert.strictEqual(state.pendingOrders.length, 0, 'no order was ever submitted');
 });
 t('risk vetoes: daily loss cap, stale data, duplicate signal, concurrency, missing plan, pause, breaker', () => {
-  const base = { side: 'long', instrument: 'EURUSD', units: 100, stop: 1.075, target: 1.09, plannedRiskPct: 0.5, equity: 10000, openPositions: [], pendingOrders: [], quoteAgeMinutes: 2 };
+  const base = { side: 'long', instrument: 'EURUSD', units: 100, entry: 1.08, stop: 1.075, target: 1.09, equity: 10000, openPositions: [], pendingOrders: [], dailyLoss: {}, quoteAgeMinutes: 2, buyingPower: 10000, emergencyPause: { active: false }, circuitBreaker: { triggered: false } };
   const v = (over) => paperGuardian.review({ ...base, ...over });
-  assert.strictEqual(v({ dailyPlannedLossPct: 2 }).decision, 'veto', 'P2 daily loss');
+  assert.strictEqual(v({ dailyLoss: { '2026-12-20': { realizedLossPct: 2 } }, now: t0 }).decision, 'veto', 'P2 daily loss');
   assert.strictEqual(v({ quoteAgeMinutes: 300 }).decision, 'veto', 'P6 stale feed');
   assert.strictEqual(v({ quoteAgeMinutes: null }).decision, 'veto', 'P6 unknown age');
   assert.strictEqual(v({ dataMismatch: true }).decision, 'veto', 'P6 mismatch');
@@ -276,15 +279,17 @@ t('risk vetoes: daily loss cap, stale data, duplicate signal, concurrency, missi
   assert.strictEqual(v({ stop: 0, target: 0 }).decision, 'veto', 'P7 no exit plan');
   assert.strictEqual(v({ emergencyPause: { active: true, at: 'x' } }).decision, 'veto', 'P8 pause');
   assert.strictEqual(v({ circuitBreaker: { triggered: true, reason: 'dd' } }).decision, 'veto', 'P9 breaker');
-  assert.strictEqual(v({ plannedRiskPct: null }).decision, 'veto', 'P1 missing risk');
+  assert.strictEqual(v({ equity: undefined }).decision, 'veto', 'P0 missing mandatory field (equity) — never guessed');
 });
 t('aggregate planned risk: 1.5% cap across open positions + new order', () => {
-  const base = { side: 'long', instrument: 'GBPUSD', units: 100, stop: 1.25, target: 1.27, plannedRiskPct: 0.5, equity: 10000, pendingOrders: [], quoteAgeMinutes: 2 };
-  const oneOpen = { openPositions: [{ instrument: 'EURUSD', side: 'long', plannedRiskPct: 0.9 }] };
-  assert.strictEqual(paperGuardian.review({ ...base, ...oneOpen }).decision, 'allow', '0.9 + 0.5 = 1.4% <= 1.5%');
-  const twoOpen = { openPositions: [{ instrument: 'EURUSD', side: 'long', plannedRiskPct: 0.9 }, { instrument: 'JPY', side: 'short', plannedRiskPct: 0.3 }] };
+  // M5.1: P4 aggregates plannedRiskMoney from positions/pending + the recomputed new-order risk
+  const base = { side: 'long', instrument: 'GBPUSD', units: 100, entry: 1.26, stop: 1.25, target: 1.27, equity: 10000, pendingOrders: [], dailyLoss: {}, quoteAgeMinutes: 2, buyingPower: 10000, emergencyPause: { active: false }, circuitBreaker: { triggered: false } };
+  // new-order risk = |1.26-1.25|*100 = 1.00; one open at 139 => aggregate 140 = 1.4% <= 1.5% -> allow
+  const oneOpen = { openPositions: [{ instrument: 'EURUSD', side: 'long', plannedRiskMoney: 139 }] };
+  assert.strictEqual(paperGuardian.review({ ...base, ...oneOpen }).decision, 'allow', '139 + 1 = 140 = 1.4% <= 1.5%');
+  const twoOpen = { openPositions: [{ instrument: 'EURUSD', side: 'long', plannedRiskMoney: 139 }, { instrument: 'JPY', side: 'short', plannedRiskMoney: 40 }] };
   const r = paperGuardian.review({ ...base, ...twoOpen });
-  assert.strictEqual(r.decision, 'veto', '0.9 + 0.3 + 0.5 = 1.7% > 1.5%');
+  assert.strictEqual(r.decision, 'veto', '139 + 40 + 1 = 180 = 1.8% > 1.5%');
   assert.ok(r.forcedReason.includes('P4'));
 });
 t('circuit breaker triggers when equity falls below 80% of starting capital', () => {
@@ -293,7 +298,7 @@ t('circuit breaker triggers when equity falls below 80% of starting capital', ()
   P.save(state);
   const { state: s2 } = P.load('cb-1');
   const candles = mkCandles({ bars: 3, base: 1.08, t0: t0 + 3600e3 });
-  P.checkPositions(s2, candles, { now: t0 + 3600e3 });   // equity check runs inside
+  P.checkPositions(s2, { EURUSD: candles }, { now: t0 + 3600e3 });   // equity check runs inside
   assert.strictEqual(s2.circuitBreaker.triggered, true);
   const sub = P.submitOrder(s2, { instrument: 'EURUSD', side: 'long', units: 100, entryRef: 1.08, stop: 1.075, target: 1.09 }, { now: t0 + 3600e3 });
   assert.ok(!sub.ok, 'breaker blocks new orders');
