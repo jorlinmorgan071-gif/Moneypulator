@@ -1,6 +1,7 @@
 {
- "capturedAt": "2026-12-26T13:31:24.523Z",
+ "capturedAt": "2026-12-26T13:54:16.337Z",
  "phase": "AFTER FIXES",
+ "tree": "working-tree",
  "findings": [
   {
    "id": "A-1",
@@ -102,7 +103,8 @@
     "netPnl": 0.37,
     "netPnlQuote": 59.4,
     "quoteCcy": "JPY",
-    "conversionFactor": 0.006309
+    "conversionFactor": 0.006309,
+    "jpyAmountDerivedLiterally": 59.4
    },
    "expected": {
     "netPnlQuote": 88.68,
@@ -110,7 +112,7 @@
     "conversionFactor": 0.006309
    },
    "confirmed": false,
-   "note": "pre-fix: JPY-quoted P/L was booked dollar-for-JPY (32x overstatement); post-fix: netPnlQuote in JPY + conversionFactor 1/exitPrice -> netPnl USD"
+   "note": "the booked number equals the JPY amount to the cent (1 JPY = 1 USD assumed, a ~158x overstatement); correct: netPnlQuote in JPY + conversionFactor 1/exitPrice -> netPnl USD"
   },
   {
    "id": "A-8",

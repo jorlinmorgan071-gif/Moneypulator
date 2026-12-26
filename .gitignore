@@ -7,4 +7,10 @@ __pycache__/
 *.local
 # M2 runtime data — the decision ledger is local runtime state (demo records are
 # reproduced in docs/M2_REPORT.md; the file itself is deployment-local, not source)
+# M5.2: git-ignored runtime data is NOT disposable data — it carries the live forward
+# observation ledger and portfolio state; back it up with scripts/backup-restore.js and
+# record incidents in docs/INCIDENTS.md. NEVER delete it for test cleanup.
 data/
+
+# M5.2 runtime backups are deployment-local artifacts
+data-backups/

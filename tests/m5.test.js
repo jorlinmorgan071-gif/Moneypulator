@@ -18,29 +18,14 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-m5-test-'));
 process.env.M2_LEDGER_FILE = path.join(TMP, 'ledger.jsonl');          // M2/M3 isolation
 process.env.M5_FORWARD_FILE = path.join(TMP, 'forward.jsonl');        // M5 forward file
 process.env.M2_DISABLE_LLM_EXPLAIN = '1';
+// M5.2 §2: runtime-data isolation via the CONFIGURABLE portfolios path (no source rewriting)
+const PDIR = path.join(TMP, 'portfolios');
+process.env.M5_PORTFOLIOS_DIR = PDIR;
 
 const portfolio = require('../lib/portfolio');
 const paperGuardian = require('../lib/paper-guardian');
 const forwardEngine = require('../lib/forward-engine');
-
-// redirect portfolio storage into TMP (deterministic, no repo pollution)
-const PDIR = path.join(TMP, 'portfolios');
-const portfolioPath = path.join(__dirname, '..', 'lib', 'portfolio.js');
-const portfolioSrc = fs.readFileSync(portfolioPath, 'utf8');
-evalSafePatch();
-function evalSafePatch() {
-  const mod = require('../lib/portfolio');
-  // monkeypatch fileFor via a copied module state: simplest = set DIR through env-free path
-  // (portfolio.js computes DIR at load; we instead copy fileFor/save/load semantics by
-  //  using an isolated re-require with a patched fs root — simpler: run against TMP via
-  //  rewriting the DIR constant by re-requiring from source text)
-}
-// The above hook is intentionally minimal; instead we re-require portfolio with TMP DIR:
-const Module = require('module');
-const portfolioMod = new Module('portfolio-test', null);
-portfolioMod.filename = portfolioPath;
-portfolioMod._compile(portfolioSrc.replace("path.join(__dirname, '..', 'data', 'portfolios')", JSON.stringify(PDIR)), portfolioPath);
-const P = portfolioMod.exports;
+const P = portfolio;   // same module instance, now env-isolated
 
 let passed = 0, failed = 0;
 const queue = [];
@@ -146,13 +131,20 @@ t('restart recovery: reload mid-flight state from disk — positions, orders and
   assert.strictEqual(reloaded.positions[0].orderId, state.positions[0].orderId, 'order identity recovered');
   assert.ok(Math.abs(reloaded.positions[0].executedEntry - state.positions[0].executedEntry) < 1e-12);
 });
-t('corrupted state file -> labelled recovery (fresh capital), never fabricated history', () => {
+t('corrupted state file -> quarantined + TRADING BLOCKED, never a fresh tradable account', () => {
+  // M5.2 §7: a corrupt file must NOT silently become a fresh $10,000 tradable account
+  // (that would erase loss evidence and reset risk restrictions).
   const f = path.join(PDIR, 'acc-corrupt.json');
   fs.writeFileSync(f, '{ this is not json');
   const { state, recovered } = P.load('acc-corrupt', { strategyId: 'test', startingCapital: 10000 });
   assert.ok(state.recoveryNote && /corrupt/i.test(state.recoveryNote), 'recovery note must label the corruption');
-  assert.strictEqual(state.cash, 10000);
   assert.strictEqual(recovered, true);
+  assert.ok(state.tradingBlocked && !state.tradingBlocked.acknowledged, 'trading must be BLOCKED after corrupt recovery');
+  const sub = P.submitOrder(state, { instrument: 'EURUSD', side: 'long', units: 100, entryRef: 1.08, stop: 1.07, target: 1.09 });
+  assert.ok(!sub.ok, 'orders must be refused while trading-blocked');
+  const fills = P.fillOrders(state, { EURUSD: [{ t: Date.now(), o: 1.08, h: 1.08, l: 1.08, c: 1.08 }] });
+  assert.ok(fills.tradingBlocked === true && fills.filled.length === 0, 'fills must be refused while trading-blocked');
+  assert.ok(fs.readdirSync(PDIR).some(x => x.startsWith('acc-corrupt.json.corrupt-')), 'corrupt file quarantined (original bytes preserved)');
 });
 // ==================================================== §4 P/L accounting
 console.log('\n=== §4 long/short P/L, fees, costs ===');

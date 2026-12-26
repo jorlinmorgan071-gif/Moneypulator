@@ -18,13 +18,10 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-m51-test-'));
 process.env.M5_FORWARD_FILE = path.join(TMP, 'forward.jsonl');
 process.env.M2_LEDGER_FILE = path.join(TMP, 'ledger.jsonl');
 
-// isolated portfolio module with DIR pointed at TMP (same technique as the M5 suite)
-const Module = require('module');
-const portfolioSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'portfolio.js'), 'utf8');
-const pmod = new Module('portfolio-test', null);
-pmod.filename = path.join(__dirname, '..', 'lib', 'portfolio.js');
-pmod._compile(portfolioSrc.replace("const DIR = path.join(__dirname, '..', 'data', 'portfolios');", `const DIR = ${JSON.stringify(TMP)};`), pmod.filename);
-const P = pmod.exports;
+// M5.2 §2: runtime-data isolation via the CONFIGURABLE path (no source rewriting):
+// the portfolio engine honours M5_PORTFOLIOS_DIR; set it BEFORE the first require.
+process.env.M5_PORTFOLIOS_DIR = path.join(TMP, 'portfolios');
+const P = require('../lib/portfolio');
 
 const paperGuardian = require('../lib/paper-guardian');
 const forwardEngine = require('../lib/forward-engine');
@@ -499,7 +496,7 @@ t('X1. unsupported quote-currency conversion refused (rate never invented)', () 
 });
 
 t('X2. structured events logged for order decisions, fills, rejections (no secrets)', () => {
-  const evf = path.join(TMP, '_events', 'c3a.jsonl');
+  const evf = path.join(TMP, 'portfolios', '_events', 'c3a.jsonl');   // M5.2: events live under the configurable portfolios dir
   assert.ok(fs.existsSync(evf), 'events file exists');
   const events = fs.readFileSync(evf, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
   const types = new Set(events.map(e => e.type));

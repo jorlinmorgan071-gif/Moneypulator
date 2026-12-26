@@ -20,8 +20,15 @@ const fs = require('fs');
 const path = require('path');
 
 const OUT = path.join(__dirname, '..', 'exports', 'm5-demo-records.json');
-const TMPF = path.join(__dirname, '..', 'data', 'portfolios');
+// M5.2: the demo runs in an ISOLATED temp portfolio dir by default so it never touches
+// runtime records (INCIDENT 001). --use-runtime deliberately opts into the real dir.
+const ISOLATED = !process.argv.includes('--use-runtime');
+const TMPF = ISOLATED ? fs.mkdtempSync(path.join(require('os').tmpdir(), 'm5-demo-'))
+  : (process.env.M5_PORTFOLIOS_DIR || path.join(__dirname, '..', 'data', 'portfolios'));
 if (!fs.existsSync(TMPF)) fs.mkdirSync(TMPF, { recursive: true });
+if (ISOLATED) process.env.M5_PORTFOLIOS_DIR = TMPF;   // the portfolio module honours it
+if (ISOLATED) process.env.M5_FORWARD_FILE = path.join(TMPF, 'forward-observations.jsonl');   // fixture rows isolated too
+console.log(`demo storage: ${ISOLATED ? 'ISOLATED temp dir ' + TMPF : 'RUNTIME dir (explicit --use-runtime)'}`);
 
 const portfolio = require('../lib/portfolio');
 const paperGuardian = require('../lib/paper-guardian');

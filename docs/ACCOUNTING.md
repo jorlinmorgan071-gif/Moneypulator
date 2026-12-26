@@ -177,7 +177,14 @@ decisions, fills, rejections and errors; no secrets are ever logged.
 ## 12. Persistence
 
 Per-account single-writer discipline: an in-process async mutex serializes all mutations
-of one account; writes are atomic (`tmp file + rename`). Corrupted files produce a labelled
-recovery state (`corrupt-recovered` event, fresh capital) — never fabricated history.
-Concurrency safety of interleaved HTTP requests is enforced by routing every account
-mutation through the mutex (tested with concurrent submissions).
+of one account; writes are atomic (`tmp file + rename`). **Corrupted/truncated files are
+quarantined (`.corrupt-<ts>` copy preserves the bytes) and the account is loaded in a
+trading-BLOCKED state** — never a silently fresh tradable account — until restored from
+backup (`scripts/backup-restore.js`) or explicitly acknowledged. Concurrency safety of
+interleaved HTTP requests is enforced by routing every account mutation through the mutex
+(tested with concurrent submissions).
+
+M5.2: runtime storage paths are CONFIGURABLE (`M5_PORTFOLIOS_DIR` for portfolios; the
+forward ledger honours `M5_DATA_DIR`/`M5_FORWARD_FILE`) so tests and demos run in
+isolation and never touch runtime records; the mutex protects ONE Node process — the
+server is the sole writer process (cross-process safety is not claimed).
