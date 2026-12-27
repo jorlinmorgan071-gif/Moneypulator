@@ -21,7 +21,11 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-process.env.M2_LEDGER_FILE = path.join(__dirname, '..', 'data', 'ledger.jsonl'); // the real runtime ledger
+// M5.2 §2 runtime-data isolation (INCIDENT 001 class of gap): integration tests must NEVER
+// write to the real runtime ledger. Isolated temp ledger; runtime file stays untouched.
+const os = require('os');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-im2-test-'));
+process.env.M2_LEDGER_FILE = path.join(TMP, 'ledger.jsonl');
 
 const yahoo = require('../providers/market-yahoo');
 const alphavantage = require('../providers/market-alphavantage');

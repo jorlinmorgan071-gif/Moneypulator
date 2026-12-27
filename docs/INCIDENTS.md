@@ -38,3 +38,10 @@ attempt, and the safeguard that prevents recurrence.
 ---
 
 *Append future incidents below; never rewrite history above.*
+
+## INCIDENT 001 addendum — M2 integration test wrote to the runtime ledger (2026-12-27)
+
+- **Found during:** post-merge verification of `main` (consolidation directive §2: "Confirm runtime data is preserved").
+- **Cause:** `tests/integration-m2.test.js` pointed `M2_LEDGER_FILE` at the real runtime ledger (`data/ledger.jsonl`) — the same isolation-gap class as INCIDENT 001 (M5.2 fixed the M5 suites but not this integration suite).
+- **Effect:** 3 proposal rows were appended by integration runs (2026-12-26 13:27 & 13:55 during M5.2 verification; 2026-12-27 09:39 during post-merge verification). The genuine 12 rows from 2026-12-24 were **unchanged** (verified byte-wise: the pre-snapshot content is exactly the current file minus those appended rows); nothing was deleted or modified. The appended rows carry genuine live-provider quotes from the integration runs, so they are retained as harmless real proposals (append-only ledger — rows are never removed after the fact).
+- **Fix:** the integration suite now uses an isolated temp ledger (`fs.mkdtempSync`), verified by hash comparison before/after a full integration run. Deterministic suites were already isolated (M5.2).
