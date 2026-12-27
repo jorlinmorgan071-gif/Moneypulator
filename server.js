@@ -562,6 +562,27 @@ async function handleM5Perf() {
   };
 }
 
+// ============================================================ M6: market intelligence
+
+/**
+ * POST /api/m6/intelligence — the M6 market-intelligence pipeline (§4):
+ * real completed candles multi-TF -> deterministic structure/trend/volatility rules ->
+ * session/weekend awareness -> real news with timestamps -> structured decision
+ * (BUY/SELL/WAIT/INSUFFICIENT DATA) with evidence, contradictions, freshness,
+ * pre-registered invalidation and risk context. The decision is recorded as a
+ * pre-registered forward observation BEFORE any outcome is known (m6-intel-v1).
+ */
+async function handleM6Intelligence(body) {
+  const b = body || {};
+  const instrument = String(b.instrument || 'EURUSD');
+  const horizon = ['scalping', 'intraday', 'swing'].includes(b.horizon) ? b.horizon : 'intraday';
+  const record = b.record === false ? false : true;   // default: record (forward observation)
+  const { analyze } = require('./lib/market-intelligence');
+  const out = await analyze({ instrument, horizon, record });
+  out.paperOnly = 'execution stays paper-only — no live-money order routing exists in this system';
+  return out;
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' }); res.end(); return; }
   const url = req.url.split('?')[0];
@@ -657,8 +678,7 @@ const server = http.createServer(async (req, res) => {
     let body = {};
     try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { status: 'bad-request', error: 'unreadable JSON body' }); }
     try { return json(res, 200, await handleM5Order(body)); }
-    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
-  }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }  }
   if (req.method === 'POST' && url === '/api/m5/fill') {
     let body = {};
     try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed */ }
@@ -687,6 +707,14 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url === '/api/m5/perf') {
     try { return json(res, 200, await handleM5Perf()); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+
+  // ---------------- M6: market intelligence ----------------
+  if (req.method === 'POST' && url === '/api/m6/intelligence') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { /* empty body allowed — defaults */ }
+    try { return json(res, 200, await handleM6Intelligence(body)); }
     catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
   }
 

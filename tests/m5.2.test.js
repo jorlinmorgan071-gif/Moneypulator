@@ -377,7 +377,7 @@ t('I-3 PROTECTED FIXTURE: the complete test matrix leaves runtime data byte-iden
   // then assert the runtime observations file is byte-identical (sha256 before/after).
   const runtimeObs = path.resolve(__dirname, '..', 'data', 'forward-observations.jsonl');
   const before = fs.readFileSync(runtimeObs);
-  const suites = ['tests/m1.test.js', 'tests/m2.test.js', 'tests/m3.test.js', 'tests/m4.test.js', 'tests/m5.test.js', 'tests/m5.1.test.js', 'tests/m5.2-accounting.test.js'];
+  const suites = ['tests/m1.test.js', 'tests/m2.test.js', 'tests/m3.test.js', 'tests/m4.test.js', 'tests/m5.test.js', 'tests/m5.1.test.js', 'tests/m5.2-accounting.test.js', 'tests/m6.test.js'];
   let allOk = true;
   for (const s of suites) {
     const r = spawnSync('node', [path.resolve(__dirname, '..', s)], { encoding: 'utf8' });
