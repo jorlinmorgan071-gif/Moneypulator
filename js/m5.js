@@ -78,13 +78,17 @@ MP.M5 = (() => {
       if (d.status !== 'ok') throw new Error(d.error || d.status);
       const rows = Object.entries(d.portfolios || {}).map(([id, p]) => {
         const pf = p.performance || {};
-        return `<div class="m1-sec"><div class="m1-sec-h">${esc(id)} — ${pf.note ? 'simulated trades only' : ''}</div>
-          ${row('starting capital / equity', money(p.startingCapital) + ' / ' + money(p.equity))}
+        const equityStr = money(p.equity) + (p.equityValuation === 'partial' ? ` (partial — ${p.unmarkedPositions} unmarked)` : ' (exact)');
+        return `<div class="m1-sec"><div class="m1-sec-h">${esc(id)} — simulated trades only</div>
+          ${row('starting capital / equity', money(p.startingCapital) + ' / ' + equityStr)}
           ${row('cash / open / pending', money(p.cash) + ' / ' + p.openPositions + ' / ' + p.pendingOrders)}
+          ${row('committed risk (open + pending)', money(p.committedRiskMoney))}
+          ${row('daily realized loss', p.dailyLoss ? (p.dailyLoss.realizedLossPct + '% = ' + money(p.dailyLoss.realizedLossMoney) + ' (SOD ' + money(p.dailyLoss.sodEquity) + '; unrealized ' + money(p.dailyLoss.unrealizedLossMoney) + ' tracked separately)') : '—')}
           ${row('trades (W/L)', pf.trades + (pf.trades ? ` (${pf.wins}/${pf.losses})` : ''))}
           ${row('net return', pf.trades ? pct(pf.netReturnPct) + ' (' + money(pf.netPnl) + ')' : '— no closed trades, nothing claimed')}
           ${row('win rate / expectancy / profit factor', pf.trades ? [pct(pf.winRate), money(pf.expectancy) + '/trade', pf.profitFactor ?? '—'].join(' / ') : '—')}
-          ${row('max drawdown (sim)', pf.trades ? money(pf.maxDrawdown) : '—')}
+          ${row('costs (spread/slip/comm)', pf.trades ? money(pf.costs ? pf.costs.total : 0) + ' (' + (pf.costs ? money(pf.costs.spread) + ' spread, ' + money(pf.costs.slippage) + ' slip, ' + money(pf.costs.commission) + ' comm' : '') + ')' : '—')}
+          ${row('max drawdown (marked history)', p.drawdown && p.drawdown.maxDrawdown != null ? money(p.drawdown.maxDrawdown) : '— (no marked snapshots)')}
           ${row('circuit breaker / emergency pause', (p.circuitBreaker ? 'TRIGGERED' : 'clear') + ' / ' + (p.emergencyPause ? 'ACTIVE' : 'clear'))}
           ${p.recoveryNote ? row('recovery', esc(p.recoveryNote), 'm1-err-text') : ''}
         </div>`;
@@ -100,8 +104,9 @@ MP.M5 = (() => {
     const target = Number($('m5Target')?.value);
     if (!accountId || !(stop > 0) || !(target > 0)) { refreshPortfolios('order form incomplete — account id, stop AND target required (no entry without an exit plan)'); return; }
     try {
-      const d = await api('/api/m5/order', { accountId, instrument: 'EURUSD', side, stop, target });
-      if (d.status === 'submitted') refreshPortfolios(`sim order ${d.order.id} PENDING: ${side} EURUSD, ${d.sizing.units} units (risk ${money(d.sizing.riskAmount)}), fills only at the next candle open after now — guardian cleared`);
+      const instrument = $('m5Instrument')?.value || 'EURUSD';
+      const d = await api('/api/m5/order', { accountId, instrument, side, stop, target });
+      if (d.status === 'submitted') refreshPortfolios(`sim order ${d.order.id} PENDING: ${side} ${instrument}, ${d.sizing.units} units (risk ${money(d.sizing.riskAmount)}${d.sizing.capped ? ', capped to buying power' : ''}), fill-time revalidation applies — guardian cleared`);
       else if (d.status === 'rejected') refreshPortfolios(`ORDER REJECTED — ${(d.guardian ? d.guardian.forcedReason : d.error || '').slice(0, 160)} — nothing was submitted (vetoes are final)`);
       else refreshPortfolios(`order not submitted: ${d.error || d.status}`);
     } catch (e) { refreshPortfolios('order failed: ' + e.message); }
@@ -113,8 +118,21 @@ MP.M5 = (() => {
       const d = await api('/api/m5/fill', { accountId });
       if (d.status !== 'ok') throw new Error(d.error || d.status);
       const f = d.fills.filled.length, c = d.fills.expired.length, closed = (d.fills.closes?.closed || d.closes?.closed || []).length;
-      refreshPortfolios(`fills processed: ${f} filled · ${closed} closed · ${c} expired · equity ${money(d.equity)} (ambiguous stop/target candles resolve conservatively to the stop)`);
+      refreshPortfolios(`fills processed: ${f} filled · ${closed} closed · ${c} expired · equity ${money(d.equity)} (${d.equityValuation}) (per-instrument data; fill-time revalidation; ambiguous candles -> conservative stop)`);
     } catch (e) { refreshPortfolios('fill processing failed: ' + e.message); }
+  }
+
+  async function togglePause() {
+    const accountId = $('m5AccountId')?.value?.trim();
+    if (!accountId) { refreshPortfolios('account id required for pause'); return; }
+    try {
+      // read current state first so the toggle flips it
+      const cur = await api('/api/m5/portfolios?ids=' + encodeURIComponent(accountId));
+      const activeNow = cur.portfolios?.[accountId]?.emergencyPause;
+      const d = await api('/api/m5/pause', { accountId, active: !activeNow, reason: !activeNow ? 'manual emergency pause (UI)' : null });
+      if (d.status === 'ok') refreshPortfolios(`emergency pause ${d.emergencyPause.active ? 'ACTIVE — all simulated orders blocked (persisted across restarts)' : 'cleared'}`);
+      else refreshPortfolios('pause failed: ' + (d.error || d.status));
+    } catch (e) { refreshPortfolios('pause failed: ' + e.message); }
   }
 
   async function resetAccount() {
@@ -134,9 +152,10 @@ MP.M5 = (() => {
     const b4 = $('m5OrderBtn'); if (b4) b4.addEventListener('click', submitOrder);
     const b5 = $('m5FillBtn'); if (b5) b5.addEventListener('click', processFills);
     const b6 = $('m5ResetBtn'); if (b6) b6.addEventListener('click', resetAccount);
+    const b7 = $('m5PauseBtn'); if (b7) b7.addEventListener('click', togglePause);
     refreshForward();
     refreshPortfolios();
   }
 
-  return { init, refreshForward, refreshPortfolios, observe, evaluateDue, submitOrder, processFills, resetAccount };
+  return { init, refreshForward, refreshPortfolios, observe, evaluateDue, submitOrder, processFills, resetAccount, togglePause };
 })();

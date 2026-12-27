@@ -296,10 +296,14 @@ async function quoteFreshness(instrument) {
 async function handleM5Observe(body) {
   const b = body || {};
   const strategyId = b.strategyId;
-  const instrument = b.instrument || 'EURUSD';
+  const instrument = String(b.instrument || 'EURUSD').toUpperCase();
   if (!['m2-engine-v1', 'momentum-v1', 'ma-cross-v1', 'majority-v1'].includes(strategyId)) {
     return { status: 'bad-request', error: 'strategyId must be one of m2-engine-v1 | momentum-v1 | ma-cross-v1 | majority-v1 (experimental strategies; no winner declared)' };
   }
+  // M5.1: classify the REAL instrument (never a hardcoded 'fx')
+  const { classifyInstrument } = require('./lib/symbols');
+  const cls = classifyInstrument(instrument);
+  const instrumentClass = cls.class === 'unknown' ? 'unknown' : cls.class;
   // live market snapshot (point-in-time features from REAL candles — no fabrication)
   const fresh = await quoteFreshness(instrument);
   if (!fresh.ok) return { status: 'insufficient-data', error: `no live quote for ${instrument}: ${fresh.error}`, note: 'observation NOT recorded — never fabricated' };
@@ -308,11 +312,22 @@ async function handleM5Observe(body) {
     const m = await getMarketData(instrument, { timeframes: ['1h'] });
     const c = m.timeframes['1h'];
     if (!c || c.status !== 'ok' || !c.candles?.length) return { status: 'insufficient-data', error: 'no 1h candles from the market layer — observation not recorded' };
-    const candles = c.candles;
-    const last = candles[candles.length - 1];
+    // M5.1: features from CLOSED bars only — the last bar whose interval extends past
+    // `now` is FORMING (partial close) and is dropped before scoring (A-16 fix).
+    const allCandles = c.candles;
+    const nowMs = Date.now();
+    const tfMs = 3600e3;
+    const lastStart = allCandles[allCandles.length - 1].t;
+    const forming = lastStart + tfMs > nowMs;
+    const closedBars = allCandles.slice(0, forming ? allCandles.length - 1 : allCandles.length);
+    if (closedBars.length < 50) {
+      return { status: 'insufficient-data', error: `only ${closedBars.length} closed 1h bars for ${instrument} — features need >= 50 closed bars (forming bar excluded)`, note: 'observation NOT recorded — never scored on partial-bar data' };
+    }
+    const candles = closedBars;
     // strategy signals — point-in-time, frozen rules (documented in lib/strategy-lab.js)
     const { engineScoreAt } = require('./lib/strategy-lab');
     const e = engineScoreAt(candles, candles.length - 1);
+    const formingFlag = { formingBarExcluded: forming, barsUsed: closedBars.length };
     let action = 'WAIT', supporting = [], contradictory = [];
     if (strategyId === 'm2-engine-v1' && e) {
       action = e.net >= 2 ? 'BUY' : e.net <= -2 ? 'SELL' : 'WAIT';
@@ -333,7 +348,7 @@ async function handleM5Observe(body) {
     if (!e && strategyId !== 'majority-v1') action = 'INSUFFICIENT DATA';
     const rec = forwardEngine.recordObservation({
       strategyId, strategyVersion: strategyId === 'm2-engine-v1' ? 'v1-frozen' : 'v1-frozen',
-      instrument, instrumentClass: 'fx',
+      instrument, instrumentClass, dataHygiene: formingFlag,
       provider: c.lineage?.provider || 'yahoo-chart-v8',
       referencePrice: fresh.price, quoteType: 'last (indicative quote at observation — no bid/ask on keyless feed)',
       horizon: b.horizon || 'intraday',
@@ -379,62 +394,109 @@ async function handleM5Order(body) {
   const b = body || {};
   const accountId = b.accountId;
   if (!accountId) return { status: 'bad-request', error: 'accountId required (demo accounts: see /api/m5/portfolios)' };
-  const instrument = b.instrument || 'EURUSD';
-  const { state } = portfolio.load(accountId, { strategyId: b.strategyId || 'manual' });
+  const instrument = String(b.instrument || 'EURUSD').toUpperCase();
   const fresh = await quoteFreshness(instrument);
   if (!fresh.ok) return { status: 'insufficient-data', error: `no live quote for ${instrument}: ${fresh.error}`, guardianBlocked: true, note: 'never trade on stale/missing data — the order was NOT submitted' };
 
-  const equity = portfolio.equity(state);
-  const riskPct = b.riskPct ?? portfolio.ACCOUNT_DEFAULTS.riskPerTradePct;
-  const stop = Number(b.stop), target = Number(b.target);
-  if (!(stop > 0) || !(target > 0)) return { status: 'bad-request', error: 'stop AND target required — no entry without a defined exit/risk plan' };
-  const size = portfolio.sizePosition({ equity, riskPct, entry: fresh.price, stop, instrument });
-  if (!size.ok) return { status: 'bad-request', error: size.error };
-  const dailyPlannedLossPct = state.dailyPlannedLoss[new Date().toISOString().slice(0, 10)] ?? 0;
+  // M5.1: all mutations go through the per-account mutex (single writer); the guardian
+  // receives the actual account state and computes risk itself (docs/ACCOUNTING.md §10).
+  return portfolio.withAccount(accountId, { strategyId: b.strategyId || 'manual' }, async state => {
+    const eqObj = portfolio.equity(state);
+    const equity = eqObj.value;
+    const riskPct = b.riskPct ?? portfolio.ACCOUNT_DEFAULTS.riskPerTradePct;
+    const stop = Number(b.stop), target = Number(b.target);
+    if (!(stop > 0) || !(target > 0)) return { status: 'bad-request', error: 'stop AND target required — no entry without a defined exit plan' };
+    // size by risk, then cap units to available buying power (no leverage model)
+    const buyingPower = Math.max(state.cash, 0) - state.pendingOrders.filter(o => (o.status || 'pending') === 'pending').reduce((s, o) => s + o.entryRef * o.units, 0);
+    const conv = portfolio.quotePerAccountCcy(instrument, fresh.price) ?? 1;   // USD quotes: 1; JPY pairs convert at fill/exit
+    let size = portfolio.sizePosition({ equity, riskPct, entry: fresh.price, stop, instrument });
+    if (!size.ok) return { status: 'bad-request', error: size.error };
+    if (size.units * fresh.price > buyingPower) {
+      const cappedUnits = Math.floor(buyingPower / fresh.price);
+      if (cappedUnits <= 0) return { status: 'rejected', error: `order cannot fit buying power ${buyingPower.toFixed(2)} (pending committed capital included) — no leverage model`, note: 'capital-constrained refusal, not a risk-limit change' };
+      size = { ...size, units: cappedUnits, riskAmount: +(cappedUnits * Math.abs(fresh.price - stop) * (conv || 1)).toFixed(2), capped: true };
+    }
 
-  const review = paperGuardian.review({
-    side: b.side === 'short' ? 'short' : 'long', instrument, units: size.units, stop, target,
-    plannedRiskPct: riskPct, equity, openPositions: state.positions, pendingOrders: state.pendingOrders,
-    dailyPlannedLossPct, quoteAgeMinutes: fresh.ageMinutes, dataMismatch: false,
-    emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+    const review = paperGuardian.review({
+      side: b.side === 'short' ? 'short' : 'long', instrument, units: size.units, entry: fresh.price, stop, target,
+      equity, openPositions: state.positions, pendingOrders: state.pendingOrders,
+      dailyLoss: state.dailyLoss, quoteAgeMinutes: fresh.ageMinutes, dataMismatch: false,
+      buyingPower, conversionFactor: conv,
+      emergencyPause: state.emergencyPause, circuitBreaker: state.circuitBreaker,
+    });
+    if (review.vetoed) {
+      return { status: 'rejected', guardian: review, note: 'Paper Risk Guardian veto — FINAL (the explanation layer cannot override); nothing was submitted' };
+    }
+    const order = portfolio.submitOrder(state, {
+      instrument, side: b.side === 'short' ? 'short' : 'long', units: size.units,
+      entryRef: fresh.price, stop, target, plannedRiskMoney: size.riskAmount, plannedRiskPct: review.computedRisk.actualRiskPct, scenario: b.scenario,
+    });
+    if (!order.ok) return { status: 'rejected', error: order.error, note: 'portfolio-level validation refused the order' };
+    return { status: 'submitted', order: order.order, sizing: { units: size.units, riskAmount: size.riskAmount, stopDistance: size.stopDistance, capped: !!size.capped }, guardian: review, note: 'SIMULATED pending order — fills only at the next eligible candle open after the decision, with fill-time revalidation; costs are assumed scenarios, not executable prices' };
   });
-  if (review.vetoed) {
-    return { status: 'rejected', guardian: review, note: 'Paper Risk Guardian veto — FINAL (the explanation layer cannot override); nothing was submitted' };
-  }
-  const order = portfolio.submitOrder(state, {
-    instrument, side: b.side === 'short' ? 'short' : 'long', units: size.units,
-    entryRef: fresh.price, stop, target, plannedRisk: size.riskAmount, scenario: b.scenario,
-  });
-  if (!order.ok) return { status: 'rejected', error: order.error, note: 'portfolio-level validation refused the order' };
-  return { status: 'submitted', order: order.order, sizing: { units: size.units, riskAmount: size.riskAmount, stopDistance: size.stopDistance }, guardian: review, note: 'SIMULATED pending order — fills only at the next eligible candle open after the decision; costs are assumed scenarios, not executable prices' };
 }
 
 /** POST /api/m5/fill — process pending orders + check open positions on live candles (§4). */
 async function handleM5Fill(body) {
   const accountId = (body || {}).accountId;
   if (!accountId) return { status: 'bad-request', error: 'accountId required' };
-  const { state } = portfolio.load(accountId);
   try {
     const { getMarketData } = require('./lib/market');
-    const m = await getMarketData('EURUSD', { timeframes: ['1h'] });
-    const candles = m.timeframes['1h']?.status === 'ok' ? m.timeframes['1h'].candles : [];
-    const fills = portfolio.fillOrders(state, candles);
-    const closes = portfolio.checkPositions(state, candles);
-    return { status: 'ok', fills, closes, equity: portfolio.equity(state), note: 'fills use only candles after the decision time; ambiguous stop/target candles resolve conservatively to the stop' };
+    const { state } = portfolio.load(accountId);
+    // M5.1: candles fetched PER INSTRUMENT (a GBPUSD order is never executed on EURUSD data)
+    const instruments = [...new Set([
+      ...state.pendingOrders.filter(o => (o.status || 'pending') === 'pending').map(o => o.instrument),
+      ...state.positions.map(p => p.instrument),
+    ])];
+    const candlesByInstrument = {};
+    for (const inst of instruments) {
+      const m = await getMarketData(inst, { timeframes: ['1h'] });
+      const c = m.timeframes['1h'];
+      if (c && c.status === 'ok' && c.candles?.length) candlesByInstrument[inst] = c.candles;
+      // missing data for an instrument simply leaves its orders pending (never fabricated)
+    }
+    const result = await portfolio.withAccount(accountId, { strategyId: state.strategyId }, async st => {
+      const fills = portfolio.fillOrders(st, candlesByInstrument, {
+        guardian: (d) => paperGuardian.reviewFill({
+          side: d.side, instrument: d.instrument, units: d.units, entry: d.entry, stop: d.stop, target: d.target,
+          equity: d.equity, openPositions: d.openPositions, pendingOrders: d.pendingOrders,
+          dailyLoss: d.dailyLoss, quoteAgeMinutes: 1, buyingPower: Math.max(st.cash, 0),
+          emergencyPause: st.emergencyPause, circuitBreaker: st.circuitBreaker, now: d.nowMs,
+        }),
+      });
+      const closes = portfolio.checkPositions(st, candlesByInstrument);
+      const eq = portfolio.equity(st, portfolio.marksFromCandles(candlesByInstrument));
+      return { fills, closes, eq };
+    });
+    return {
+      status: 'ok',
+      fills: result.fills, closes: result.closes, equity: result.eq.value, equityValuation: result.eq.valuation, unmarked: result.eq.unmarked,
+      instrumentsProcessed: Object.keys(candlesByInstrument),
+      note: 'per-instrument candles only; fills revalidated at the fill price (gap risk -> rejection); ambiguous stop/target candles resolve conservatively to the stop',
+    };
   } catch (e) { return { status: 'error', error: e.message }; }
 }
 
-/** GET /api/m5/portfolios?ids=a,b — portfolio states + performance (simulated trades only). */
+/** GET /api/m5/portfolios?ids=a,b — portfolio states + performance (simulated trades only).
+ * M5.1: equity is an OBJECT { value, valuation, unmarked } — a partial valuation (missing
+ * marks) is displayed as such, never as a falsely precise number. Daily loss, drawdown
+ * and committed risk come from the persisted M5.1 bookkeeping. */
 async function handleM5Portfolios(idsParam) {
   const ids = String(idsParam || '').split(',').map(s => s.trim()).filter(Boolean);
   const list = ids.length ? ids : ['m2-engine-v1', 'momentum-v1', 'ma-cross-v1', 'majority-v1', 'manual-demo'];
   const out = {};
   for (const id of list) {
     const { state, recovered } = portfolio.load(id, { strategyId: id });
+    const eq = portfolio.equity(state);          // no live marks -> 'partial' if positions open
+    const committedRisk = state.positions.reduce((s, p) => s + (p.plannedRiskMoney || 0), 0)
+      + state.pendingOrders.filter(o => (o.status || 'pending') === 'pending').reduce((s, o) => s + (o.plannedRiskMoney || 0), 0);
     out[id] = {
       accountId: state.accountId, startingCapital: state.startingCapital,
-      cash: state.cash, equity: portfolio.equity(state),
+      cash: state.cash, equity: eq.value, equityValuation: eq.valuation, unmarkedPositions: eq.unmarked,
       openPositions: state.positions.length, pendingOrders: state.pendingOrders.filter(o => o.status === 'pending').length,
+      committedRiskMoney: +committedRisk.toFixed(2),
+      dailyLoss: portfolio.dailyLossSummary(state),
+      drawdown: portfolio.drawdown(state),
       performance: portfolio.performance(state),
       circuitBreaker: state.circuitBreaker.triggered, emergencyPause: state.emergencyPause.active,
       recoveryNote: state.recoveryNote || null, ...(recovered ? { recovered: true } : {}),
@@ -451,6 +513,32 @@ async function handleM5Reset(body) {
   const { state: old } = portfolio.load(oldId);
   const fresh = portfolio.resetAccount(old, { startingCapital: b.startingCapital, strategyId: b.strategyId });
   return { status: 'ok', newAccountId: fresh.accountId, resetFrom: fresh.resetFrom, note: 'old account file untouched — history preserved' };
+}
+
+/** POST /api/m5/pause — set/clear the emergency pause (persisted; restart keeps it). */
+async function handleM5Pause(body) {
+  const b = body || {};
+  const accountId = b.accountId;
+  if (!accountId) return { status: 'bad-request', error: 'accountId required' };
+  return portfolio.withAccount(accountId, {}, async st => {
+    const before = st.emergencyPause.active;
+    const p = portfolio.setPause(st, { active: !!b.active, reason: b.reason || (b.active ? 'manual emergency pause' : null) });
+    return { status: 'ok', accountId, emergencyPause: p, changed: before !== p.active,
+      note: 'pause state is persisted — a restart does NOT clear it (risk restrictions survive restarts)' };
+  });
+}
+
+/** GET /api/m5/events?accountId=X&limit=50 — structured decision/fill/reject event log (no secrets). */
+function handleM5Events(query) {
+  const params = new URLSearchParams(query || '');
+  const accountId = params.get('accountId');
+  const limit = Math.min(Number(params.get('limit')) || 50, 500);
+  if (!accountId) return { status: 'bad-request', error: 'accountId required' };
+  const fsx = require('fs');
+  const f = path.join(__dirname, 'data', 'portfolios', '_events', `${accountId}.jsonl`);
+  if (!fsx.existsSync(f)) return { status: 'ok', accountId, events: [], note: 'no events recorded yet' };
+  const events = fsx.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).slice(-limit);
+  return { status: 'ok', accountId, events: events.reverse(), note: 'append-only structured event log: order decisions, fills, rejections, closures, breaker and pause events' };
 }
 
 /** GET /api/m5/perf — the M5 dashboard aggregate (§8): separated classes, NO VALIDATED EDGE shown until criteria met. */
@@ -579,6 +667,16 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url === '/api/m5/portfolios') {
     try { return json(res, 200, await handleM5Portfolios((req.url.split('?')[1] || '').replace(/^[^=]*=/, ''))); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'POST' && url === '/api/m5/pause') {
+    let body = {};
+    try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { status: 'bad-request', error: 'unreadable JSON body' }); }
+    try { return json(res, 200, await handleM5Pause(body)); }
+    catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
+  }
+  if (req.method === 'GET' && url === '/api/m5/events') {
+    try { return json(res, 200, handleM5Events(req.url.split('?')[1] || '')); }
     catch (e) { return json(res, 500, { status: 'error', error: e.message }); }
   }
   if (req.method === 'POST' && url === '/api/m5/reset') {

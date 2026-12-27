@@ -1,0 +1,236 @@
+{
+ "capturedAt": "2026-12-26T13:54:16.375Z",
+ "phase": "AFTER FIXES",
+ "tree": "/tmp/m5-baseline",
+ "findings": [
+  {
+   "id": "A-1",
+   "title": "equity() omits reserved notional while a position is open",
+   "computed": 277.3,
+   "expected": "9998.20",
+   "confirmed": true,
+   "note": "opening a position moves displayed equity by the full reserved notional instead of ~initial + unrealized (pre-fix behavior)"
+  },
+  {
+   "id": "A-2",
+   "title": "missing marks are treated as zero unrealized (falsely precise equity)",
+   "computed": {
+    "equityShown": "number-presented",
+    "marksAvailable": false
+   },
+   "expected": {
+    "valuationState": "unknown/stale — must NOT be presented as a number"
+   },
+   "confirmed": true,
+   "note": "missing marks are presented as a precise equity number (pre-fix behavior; post-fix must report partial)"
+  },
+  {
+   "id": "A-3",
+   "title": "equity history records cash-only equity while a position is open",
+   "computed": 277.3,
+   "expected": 9998.2,
+   "confirmed": true,
+   "note": "history shows 277.3 instead of ~initial + unrealized (breaks drawdown statistics)"
+  },
+  {
+   "id": "A-4",
+   "title": "daily planned loss divides by undefined state.equity",
+   "computed": {
+    "stored": 0,
+    "net": -48.6
+   },
+   "expected": {
+    "expectedPct": 0.486
+   },
+   "confirmed": true,
+   "note": "the stored daily-loss percentage is 0 (pre-fix: `-net / state.equity || 0` with state.equity undefined) instead of 0.486 on a documented SOD basis"
+  },
+  {
+   "id": "A-5",
+   "title": "no cost decomposition: gross == net, costs not reconciled",
+   "computed": {
+    "net": -48.6,
+    "commission": 0,
+    "hasDecomposition": false,
+    "reconciles": false
+   },
+   "expected": {
+    "spreadCost": 0.9,
+    "slippageCost": 0.9,
+    "commission": 0,
+    "grossMarketPnl": -47.7,
+    "netPnl": -49.5
+   },
+   "confirmed": true,
+   "note": "pre-fix: trade record cannot reproduce net from gross - spread - slip - commission (gross == net, no cost fields)"
+  },
+  {
+   "id": "A-6",
+   "title": "pip sizes for non-FX classes are heuristic and undocumented",
+   "computed": {
+    "pips": {
+     "SPX": 0.1,
+     "AAPL": 0.0001,
+     "BTCUSD": 0.0001,
+     "EURUSD": 0.0001,
+     "XAUUSD": 0.1,
+     "USDJPY": 0.01
+    },
+    "documented": {
+     "EURUSD": 0.0001,
+     "SPX": 0.1,
+     "AAPL": 0.01,
+     "BTCUSD": 1,
+     "XAUUSD": 0.01,
+     "USDJPY": 0.01
+    },
+    "matchesDoc": false
+   },
+   "expected": {
+    "documented": "per-class pip map with rationale (ACCOUNTING.md §6)"
+   },
+   "confirmed": true,
+   "note": "pre-fix: SPX 0.1 / AAPL 0.01 / BTCUSD 0.0001 drove simulated costs with no documented derivation; post-fix: code must match ACCOUNTING.md §6 exactly"
+  },
+  {
+   "id": "A-7",
+   "title": "USDJPY P/L booked in USD as if the quote currency were the account currency",
+   "computed": {
+    "netPnl": 59.4,
+    "jpyAmountDerivedLiterally": 59.4
+   },
+   "expected": {
+    "netPnlQuote": 88.68,
+    "quoteCcy": "JPY",
+    "conversionFactor": 0.006309
+   },
+   "confirmed": true,
+   "note": "the booked number equals the JPY amount to the cent (1 JPY = 1 USD assumed, a ~158x overstatement); correct: netPnlQuote in JPY + conversionFactor 1/exitPrice -> netPnl USD"
+  },
+  {
+   "id": "A-8",
+   "title": "P4 aggregate risk counts neither pending orders (real shape) nor open positions without risk fields",
+   "computed": {
+    "p4ReasonWith2Pending": "aggregate planned risk 0.00% <= 1.5%",
+    "decision2Pending": "veto",
+    "aggregateCounted": "(engine reports no aggregate at all)",
+    "missingFieldPositionDecision": "veto",
+    "aggregateWithOpenPlusPending": "(engine reports no aggregate at all)"
+   },
+   "expected": {
+    "expectedAggregate": 101,
+    "expectedDecision": "allow at 1.01%; missing-field -> veto"
+   },
+   "confirmed": true,
+   "note": "pre-fix: 1 open (no risk fields) + 1 pending ($50) + new ($50): committed risk $150 = 1.5% while P4 reported \"0.50%\" — pending-order and open-position risk were invisible; post-fix: all committed risk counted, missing fields veto"
+  },
+  {
+   "id": "A-9",
+   "title": "guardian trusts caller-supplied plannedRiskPct; actual dollar risk never verified",
+   "computed": {
+    "decision": "allow",
+    "actualRiskMoney": 2000.000000000668,
+    "actualRiskPct": 20
+   },
+   "expected": {
+    "expectedDecision": "veto",
+    "expectedReason": "actual risk 2000 USD = 20% of equity > 0.5% limit"
+   },
+   "confirmed": true,
+   "note": "the guardian never recomputes units*|entry-stop|/equity"
+  },
+  {
+   "id": "A-10",
+   "title": "no buying-power check: 108x notional accepted, cash goes negative",
+   "computed": {
+    "submitted": true,
+    "rejectedAtSubmit": false,
+    "cashAfterFill": -1070300,
+    "leverage": null
+   },
+   "expected": {
+    "expected": "reject order exceeding available buying power (or a documented margin model)"
+   },
+   "confirmed": true,
+   "note": "cash -1070300 after fill — negative cash implies implicit leverage with no margin model"
+  },
+  {
+   "id": "A-11",
+   "title": "fill engine executes a GBPUSD order on EURUSD candles",
+   "computed": {
+    "filled": 1,
+    "fillPrice": 1.0803
+   },
+   "expected": {
+    "expected": "no fill — candles must match the order instrument"
+   },
+   "confirmed": true,
+   "note": "GBPUSD position opened at EURUSD price 1.0802"
+  },
+  {
+   "id": "A-12",
+   "title": "stop hit inside the OPENING candle is missed",
+   "computed": {
+    "positionsStillOpen": 1,
+    "closedOnOpeningCandle": 0
+   },
+   "expected": {
+    "expected": "position closed ON the opening candle at its open (gap rule applied to the fill bar)"
+   },
+   "confirmed": true,
+   "note": "pre-fix: the fill bar low 1.069 <= stop 1.075 but the position survived until a LATER candle; post-fix: closed on the fill bar at the open"
+  },
+  {
+   "id": "A-13",
+   "title": "no fill-time revalidation: gap makes actual risk exceed the approved plan",
+   "computed": {
+    "filled": 1,
+    "rejected": 0
+   },
+   "expected": {
+    "expected": "fill REJECTED at actual risk 0.92% > 0.5% limit (recomputed at the fill price)"
+   },
+   "confirmed": true,
+   "note": "pre-fix: an order approved at 0.45% risk filled at ~0.92% actual risk with no recheck; post-fix (guardian hook wired, as in the server): rejected"
+  },
+  {
+   "id": "A-14",
+   "title": "ambiguous resolution loss not reproducible from documented equations",
+   "computed": {
+    "ambiguous": true,
+    "netPnl": -48.6,
+    "reproducible": false
+   },
+   "expected": {
+    "expected": "netPnl reproducible from raw prices and per-side costs per ACCOUNTING.md; all components on the trade record"
+   },
+   "confirmed": true,
+   "note": "pre-fix: reproduction required reading the code (no cost fields, no formula reference); post-fix: every component is on the record"
+  },
+  {
+   "id": "A-16",
+   "title": "observe handler hardcodes instrumentClass fx and scores the (possibly forming) last bar",
+   "computed": {
+    "hardcodesFx": true,
+    "dropsFormingBar": false
+   },
+   "expected": {
+    "expected": "classify the actual instrument; use only CLOSED bars (drop forming bar) for features"
+   },
+   "confirmed": true,
+   "note": "source inspection: instrument classification + forming-bar exclusion must both be present"
+  },
+  {
+   "id": "A-15",
+   "title": "expiry window includes the bar STARTING at the horizon boundary",
+   "computed": {
+    "direction": "down"
+   },
+   "expected": {
+    "expected": "neutral (boundary bar excluded; 'down' would mean the future bar was used)"
+   },
+   "confirmed": true,
+   "note": "the 16:00 bar (interval 16:00-17:00, entirely after the 16:00 horizon) was used to classify (pre-fix)"
+  }
+ ]
+}
