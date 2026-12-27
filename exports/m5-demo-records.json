@@ -1,10 +1,10 @@
 {
- "recordedAt": "2026-12-26T13:56:50.928Z",
+ "recordedAt": "2026-12-27T09:43:41.476Z",
  "run": "deterministic fixtures (no network)",
  "lifecycle": {
   "guardianDecision": "allow",
   "order": {
-   "id": "ORD-20261220100000-g515",
+   "id": "ORD-20261220100000-7vt9",
    "status": "filled",
    "side": "long",
    "units": 9000,
@@ -20,7 +20,7 @@
    "pipSize": 0.0001
   },
   "fill": {
-   "id": "ORD-20261220100000-g515",
+   "id": "ORD-20261220100000-7vt9",
    "rawFillPrice": 1.0802,
    "fillPrice": 1.0803,
    "candleT": 1797764400000,
@@ -28,7 +28,7 @@
    "actualRiskPct": 0.477
   },
   "close": {
-   "orderId": "ORD-20261220100000-g515",
+   "orderId": "ORD-20261220100000-7vt9",
    "instrument": "EURUSD",
    "side": "long",
    "units": 9000,
@@ -102,7 +102,7 @@
  },
  "ambiguousResolution": {
   "trade": {
-   "orderId": "ORD-20261220100000-jy0u",
+   "orderId": "ORD-20261220100000-g6fx",
    "instrument": "EURUSD",
    "side": "long",
    "units": 9000,
@@ -134,31 +134,31 @@
   "rule": "stop and target in ONE candle -> conservative STOP resolution, ambiguity recorded (never auto-awarded to the target)"
  },
  "forwardObservations": {
-  "file": "/tmp/m5-demo-NUr5Kk/forward-observations.jsonl",
+  "file": "/tmp/m5-demo-B9DtWY/forward-observations.jsonl",
   "records": [
    {
-    "id": "M5-20261226135650-33sq",
+    "id": "M5-20261227094341-325e",
     "strategyId": "m2-engine-v1",
     "action": "SELL",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261226135650-znwl",
+    "id": "M5-20261227094341-vcnj",
     "strategyId": "momentum-v1",
     "action": "BUY",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261226135650-3aau",
+    "id": "M5-20261227094341-z9l2",
     "strategyId": "ma-cross-v1",
     "action": "BUY",
     "referencePrice": 1.08,
     "expires": "2026-12-20T18:00:00.000Z"
    },
    {
-    "id": "M5-20261226135650-sk18",
+    "id": "M5-20261227094341-yfwu",
     "strategyId": "majority-v1",
     "action": "BUY",
     "referencePrice": 1.08,
@@ -167,25 +167,25 @@
   ],
   "evaluated": [
    {
-    "ref": "M5-20261226135650-33sq",
+    "ref": "M5-20261227094341-325e",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": false
    },
    {
-    "ref": "M5-20261226135650-znwl",
+    "ref": "M5-20261227094341-vcnj",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true
    },
    {
-    "ref": "M5-20261226135650-3aau",
+    "ref": "M5-20261227094341-z9l2",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true
    },
    {
-    "ref": "M5-20261226135650-sk18",
+    "ref": "M5-20261227094341-yfwu",
     "state": "resolved",
     "direction": "up",
     "directionCorrect": true
@@ -256,7 +256,7 @@
      "accuracy": 1
     }
    },
-   "file": "/tmp/m5-demo-NUr5Kk/forward-observations.jsonl",
+   "file": "/tmp/m5-demo-B9DtWY/forward-observations.jsonl",
    "note": "append-only; historical observations are never modified — outcomes append as separate lines"
   }
  },
